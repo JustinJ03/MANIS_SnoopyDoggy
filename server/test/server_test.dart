@@ -53,7 +53,9 @@ void main() {
       body: jsonEncode({'ping': 'pong'}),
     );
     expect(okRes.statusCode, 200);
-    expect(jsonDecode(okRes.body), {'received': {'ping': 'pong'}});
+    expect(jsonDecode(okRes.body), {
+      'received': {'ping': 'pong'},
+    });
 
     final badRes = await http.post(
       baseUrl.resolve('/api/v1/echo'),

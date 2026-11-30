@@ -33,9 +33,7 @@ Response _healthHandler(Request request) {
 }
 
 Response _echoParamHandler(Request request, String message) {
-  return _jsonResponse(200, {
-    'message': Uri.decodeComponent(message),
-  });
+  return _jsonResponse(200, {'message': Uri.decodeComponent(message)});
 }
 
 Future<Response> _echoBodyHandler(Request request) async {
@@ -64,8 +62,7 @@ Middleware _corsMiddleware() {
   const corsHeaders = {
     'access-control-allow-origin': '*',
     'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'access-control-allow-headers':
-        'Origin, Content-Type, Accept, Authorization, ngrok-skip-browser-warning',
+    'access-control-allow-headers': 'Origin, Content-Type, Accept, Authorization, ngrok-skip-browser-warning',
   };
 
   return (Handler innerHandler) {
