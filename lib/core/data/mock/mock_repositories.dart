@@ -139,6 +139,7 @@ class MockInventoryRepository implements InventoryRepository {
   MockInventoryRepository([List<InventoryItem>? items])
     : _items = List.of(items ?? seedInventory());
   final List<InventoryItem> _items;
+  var _nextId = 100;
 
   @override
   Future<List<InventoryItem>> all() async {
@@ -151,6 +152,20 @@ class MockInventoryRepository implements InventoryRepository {
     await _wait();
     if (item.quantity < 0 || item.reorderLevel < 0) {
       throw ArgumentError('Stock cannot go below 0.');
+    }
+    if (item.itemId.isEmpty) {
+      if (item.name.trim().isEmpty || item.unit.trim().isEmpty) {
+        throw ArgumentError('Name and unit are required.');
+      }
+      final added = InventoryItem(
+        itemId: 'inv-${_nextId++}',
+        name: item.name.trim(),
+        unit: item.unit.trim(),
+        quantity: item.quantity,
+        reorderLevel: item.reorderLevel,
+      );
+      _items.add(added);
+      return added;
     }
     final i = _items.indexWhere((x) => x.itemId == item.itemId);
     if (i < 0) throw StateError('Item not found.');
