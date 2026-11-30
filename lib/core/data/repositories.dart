@@ -66,7 +66,9 @@ abstract interface class ServiceRepository {
 abstract interface class InventoryRepository {
   Future<List<InventoryItem>> all();
 
-  /// Throws [ArgumentError] for negative quantity or reorder level (AC-07.3).
+  /// Adds the item when [InventoryItem.itemId] is empty, else updates it.
+  /// Throws [ArgumentError] for negative quantity or reorder level (AC-07.3),
+  /// or a new item without a name or unit.
   Future<InventoryItem> save(InventoryItem item);
 }
 

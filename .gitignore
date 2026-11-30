@@ -54,3 +54,6 @@ env.json
 /PRODUCT.md
 /.impeccable/
 /.claude/
+
+# TSPi team workbook (kept locally, not in the repo)
+/TSPi_Workbook_*.xlsx

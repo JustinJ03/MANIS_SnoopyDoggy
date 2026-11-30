@@ -68,6 +68,44 @@ void main() {
     expect(find.text('Top coat'), findsNothing);
   });
 
+  testWidgets('adding an item puts it in the list', (tester) async {
+    await openInventory(tester);
+    await tester.tap(find.byTooltip('Add item'));
+    await tester.pumpAndSettle();
+    // Name and unit are required.
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Required.'), findsNWidgets(2));
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Name'),
+      'Cuticle oil',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Unit (e.g. bottle, pack)'),
+      'bottle',
+    );
+    await tester.enterText(find.widgetWithText(TextFormField, 'Quantity'), '1');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Reorder level'),
+      '2',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved Cuticle oil: 1 bottle.'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Cuticle oil'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(inCard('Cuticle oil', find.text('Low stock')), findsOneWidget);
+  });
+
   testWidgets('AC-08.3: restocking clears the Low stock label', (tester) async {
     await openInventory(tester);
     expect(inCard(base, find.text('Low stock')), findsOneWidget);
