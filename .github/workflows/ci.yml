@@ -28,9 +28,6 @@ jobs:
 
       - name: Install Dependencies
         run: flutter pub get
-      
-      - name: Install Flutter Dependencies
-        run: flutter pub get
 
       - name: Install Server Dependencies
         run: dart pub get
