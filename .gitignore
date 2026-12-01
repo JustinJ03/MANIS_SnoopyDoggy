@@ -50,9 +50,6 @@ app.*.map.json
 # Supabase keys for --dart-define-from-file (see env.example.json)
 env.json
 
-# Docker Compose / ngrok secrets
-.env
-
 # Local Impeccable and Claude Code files (kept out of the team repo)
 /PRODUCT.md
 /.impeccable/
