@@ -1,0 +1,31 @@
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: manis-shelf-server
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: ${PORT:-8080}
+    ports:
+      - "${PORT:-8080}:8080"
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: manis-ngrok
+    restart: unless-stopped
+    depends_on:
+      - server
+    command:
+      - "start"
+      - "--all"
+      - "--config"
+      - "/etc/ngrok.yml"
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?Set NGROK_AUTHTOKEN in .env}
+    volumes:
+      - ./ngrok/ngrok.yml:/etc/ngrok.yml:ro
+    ports:
+      # Local ngrok web inspector UI (http://localhost:4040)
+      - "4040:4040"

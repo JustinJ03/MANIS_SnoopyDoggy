@@ -28,6 +28,13 @@ jobs:
 
       - name: Install Dependencies
         run: flutter pub get
+      
+      - name: Install Flutter Dependencies
+        run: flutter pub get
+
+      - name: Install Server Dependencies
+        run: dart pub get
+        working-directory: server
 
       - name: Check Dart Formatting
         run: dart format --output=none --set-exit-if-changed .
@@ -37,3 +44,11 @@ jobs:
 
       - name: Run Automated Tests
         run: flutter test
+
+      - name: Analyze Server Code
+        run: dart analyze
+        working-directory: server
+
+      - name: Run Server Tests
+        run: dart test
+        working-directory: server

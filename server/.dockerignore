@@ -1,0 +1,8 @@
+.dart_tool/
+.git/
+.gitignore
+build/
+coverage/
+doc/
+test/
+*.log
