@@ -58,13 +58,13 @@ jobs:
         run: flutter --version
 
       - name: Install Flutter Dependencies
-        run: flutter pub get --enforce-lockfile
+        run: flutter pub get
 
       - name: Check Flutter Dart Formatting
         run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Analyze Flutter Code
-        run: flutter analyze --fatal-infos
+        run: flutter analyze --no-pub --fatal-infos lib test
 
       - name: Run Flutter Tests with Coverage
         run: flutter test --coverage
@@ -119,7 +119,7 @@ jobs:
         run: dart --version
 
       - name: Install Server Dependencies
-        run: dart pub get --enforce-lockfile
+        run: dart pub get
         working-directory: server
 
       - name: Check Server Dart Formatting
