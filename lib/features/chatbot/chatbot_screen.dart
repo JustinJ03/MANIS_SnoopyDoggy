@@ -18,7 +18,7 @@ class ChatbotScreen extends ConsumerStatefulWidget {
 class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
-  List<BotConversationLog> _logs = [];
+  List<ChatMessageLog> _logs = [];
   List<FaqEntry> _faqs = [];
   var _loading = true;
   String? _error;
@@ -48,40 +48,48 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
       final results = await Future.wait([repo.fetchLogs(), repo.fetchFaqs()]);
       if (!mounted) return;
       setState(() {
-        _logs = results[0] as List<BotConversationLog>;
+        _logs = results[0] as List<ChatMessageLog>;
         _faqs = results[1] as List<FaqEntry>;
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Could not load bot data. Pull to refresh.';
+        _error = 'Could not load bot data:\n$e';
         _loading = false;
       });
     }
   }
 
-  Future<void> _markVerdict(BotConversationLog log, ReplyVerdict next) async {
-    final target = log.verdict == next ? ReplyVerdict.unreviewed : next;
-    final prev = log.verdict;
+  Future<void> _markFeedback(ChatMessageLog log, ReplyVerdict next) async {
+    final target = log.feedback == next ? ReplyVerdict.unreviewed : next;
+    final prev = log.feedback;
     setState(() {
       _logs = [
         for (final item in _logs)
-          if (item.id == log.id) item.copyWith(verdict: target) else item,
+          if (item.messageId == log.messageId)
+            item.copyWith(feedback: target)
+          else
+            item,
       ];
     });
     try {
-      await ref.read(botAdminRepositoryProvider).setLogVerdict(log.id, target);
+      await ref
+          .read(botAdminRepositoryProvider)
+          .setMessageFeedback(log.messageId, target);
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _logs = [
           for (final item in _logs)
-            if (item.id == log.id) item.copyWith(verdict: prev) else item,
+            if (item.messageId == log.messageId)
+              item.copyWith(feedback: prev)
+            else
+              item,
         ];
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to update reply status.')),
+        const SnackBar(content: Text('Failed to update reply feedback.')),
       );
     }
   }
@@ -199,13 +207,31 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     }
   }
 
-  List<BotConversationLog> get _filteredLogs => switch (_filter) {
+  List<ChatMessageLog> get _filteredLogs => switch (_filter) {
     _LogFilter.all => _logs,
     _LogFilter.unreviewed =>
-      _logs.where((l) => l.verdict == ReplyVerdict.unreviewed).toList(),
+      _logs
+          .where(
+            (l) =>
+                l.sender == MessageSender.bot &&
+                l.feedback == ReplyVerdict.unreviewed,
+          )
+          .toList(),
     _LogFilter.wrong =>
-      _logs.where((l) => l.verdict == ReplyVerdict.wrong).toList(),
-    _LogFilter.ok => _logs.where((l) => l.verdict == ReplyVerdict.ok).toList(),
+      _logs
+          .where(
+            (l) =>
+                l.sender == MessageSender.bot &&
+                l.feedback == ReplyVerdict.wrong,
+          )
+          .toList(),
+    _LogFilter.ok =>
+      _logs
+          .where(
+            (l) =>
+                l.sender == MessageSender.bot && l.feedback == ReplyVerdict.ok,
+          )
+          .toList(),
   };
 
   @override
@@ -261,7 +287,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
                   logs: _filteredLogs,
                   filter: _filter,
                   onFilterChanged: (f) => setState(() => _filter = f),
-                  onMark: _markVerdict,
+                  onMark: _markFeedback,
                   onRefresh: _load,
                   theme: theme,
                   colors: colors,
@@ -290,10 +316,10 @@ class _LogsTab extends StatelessWidget {
     required this.colors,
   });
 
-  final List<BotConversationLog> logs;
+  final List<ChatMessageLog> logs;
   final _LogFilter filter;
   final ValueChanged<_LogFilter> onFilterChanged;
-  final Future<void> Function(BotConversationLog, ReplyVerdict) onMark;
+  final Future<void> Function(ChatMessageLog, ReplyVerdict) onMark;
   final Future<void> Function() onRefresh;
   final ThemeData theme;
   final ColorScheme colors;
@@ -303,6 +329,15 @@ class _LogsTab extends StatelessWidget {
     final hh = local.hour.toString().padLeft(2, '0');
     final mm = local.minute.toString().padLeft(2, '0');
     return '${local.month}/${local.day} $hh:$mm';
+  }
+
+  String _customerLabel(ChatMessageLog log) {
+    final name = log.customerName?.trim() ?? '';
+    final phone = log.whatsappPhone?.trim() ?? '';
+    if (name.isNotEmpty && phone.isNotEmpty) return '$name ($phone)';
+    if (name.isNotEmpty) return name;
+    if (phone.isNotEmpty) return phone;
+    return log.customerId;
   }
 
   @override
@@ -340,7 +375,7 @@ class _LogsTab extends StatelessWidget {
                 ? ListView(
                     children: const [
                       SizedBox(height: 120),
-                      Center(child: Text('No conversation logs match.')),
+                      Center(child: Text('No chat messages match.')),
                     ],
                   )
                 : ListView.separated(
@@ -350,8 +385,9 @@ class _LogsTab extends StatelessWidget {
                         const SizedBox(height: ManisSpace.s3),
                     itemBuilder: (_, i) {
                       final log = logs[i];
-                      final isOk = log.verdict == ReplyVerdict.ok;
-                      final isWrong = log.verdict == ReplyVerdict.wrong;
+                      final isBot = log.sender == MessageSender.bot;
+                      final isOk = log.feedback == ReplyVerdict.ok;
+                      final isWrong = log.feedback == ReplyVerdict.wrong;
                       return Card(
                         child: Padding(
                           padding: const EdgeInsets.all(ManisSpace.s4),
@@ -361,76 +397,73 @@ class _LogsTab extends StatelessWidget {
                               Row(
                                 children: [
                                   Chip(
-                                    label: Text(log.channel),
+                                    label: Text(isBot ? 'Bot' : 'Customer'),
                                     visualDensity: VisualDensity.compact,
                                   ),
                                   const SizedBox(width: ManisSpace.s2),
                                   Expanded(
                                     child: Text(
-                                      log.sessionId,
+                                      _customerLabel(log),
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.bodySmall,
                                     ),
                                   ),
                                   Text(
-                                    _formatTime(log.timestamp),
+                                    _formatTime(log.createdAt),
                                     style: theme.textTheme.bodySmall,
                                   ),
                                 ],
                               ),
                               const SizedBox(height: ManisSpace.s2),
                               Text(
-                                'Customer: ${log.customerMessage}',
+                                log.content,
                                 style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: isBot ? null : FontWeight.w600,
                                 ),
                               ),
-                              const SizedBox(height: ManisSpace.s2),
-                              Text(
-                                'Bot: ${log.botReply}',
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                              const SizedBox(height: ManisSpace.s3),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        onMark(log, ReplyVerdict.wrong),
-                                    style: isWrong
-                                        ? OutlinedButton.styleFrom(
-                                            backgroundColor:
-                                                colors.errorContainer,
-                                            foregroundColor:
-                                                colors.onErrorContainer,
-                                          )
-                                        : null,
-                                    icon: const Icon(
-                                      CupertinoIcons.xmark_circle,
-                                      size: 18,
+                              if (isBot) ...[
+                                const SizedBox(height: ManisSpace.s3),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    OutlinedButton.icon(
+                                      onPressed: () =>
+                                          onMark(log, ReplyVerdict.wrong),
+                                      style: isWrong
+                                          ? OutlinedButton.styleFrom(
+                                              backgroundColor:
+                                                  colors.errorContainer,
+                                              foregroundColor:
+                                                  colors.onErrorContainer,
+                                            )
+                                          : null,
+                                      icon: const Icon(
+                                        CupertinoIcons.xmark_circle,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Wrong'),
                                     ),
-                                    label: const Text('Wrong'),
-                                  ),
-                                  const SizedBox(width: ManisSpace.s2),
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        onMark(log, ReplyVerdict.ok),
-                                    style: isOk
-                                        ? OutlinedButton.styleFrom(
-                                            backgroundColor:
-                                                colors.primaryContainer,
-                                            foregroundColor:
-                                                colors.onPrimaryContainer,
-                                          )
-                                        : null,
-                                    icon: const Icon(
-                                      CupertinoIcons.check_mark_circled,
-                                      size: 18,
+                                    const SizedBox(width: ManisSpace.s2),
+                                    OutlinedButton.icon(
+                                      onPressed: () =>
+                                          onMark(log, ReplyVerdict.ok),
+                                      style: isOk
+                                          ? OutlinedButton.styleFrom(
+                                              backgroundColor:
+                                                  colors.primaryContainer,
+                                              foregroundColor:
+                                                  colors.onPrimaryContainer,
+                                            )
+                                          : null,
+                                      icon: const Icon(
+                                        CupertinoIcons.check_mark_circled,
+                                        size: 18,
+                                      ),
+                                      label: const Text('OK'),
                                     ),
-                                    label: const Text('OK'),
-                                  ),
-                                ],
-                              ),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
                         ),

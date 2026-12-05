@@ -141,7 +141,7 @@ void main() {
     }
     expect(find.text('Pull down to check for new requests.'), findsOneWidget);
     final before = repo.loads;
-    await tester.drag(find.text('No pending requests'), const Offset(0, 300));
+    await tester.drag(find.text('No new requests'), const Offset(0, 300));
     await tester.pump(); // release → refresh starts
     await tester.pump(const Duration(seconds: 1)); // indicator settles
     await tester.pumpAndSettle();

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/data/repositories.dart';
+import '../core/data/supabase_repositories.dart';
 import '../theme/manis_theme.dart';
 
 /// Bottom NavigationBar on phones, NavigationRail at ≥ 600 dp (SRS §3.1.1).
@@ -13,6 +14,8 @@ class AdaptiveShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Keep pending requests and tab badge synced with Supabase Realtime.
+    ref.watch(appointmentsRealtimeProvider);
     // select: the shell (tab bar + every branch's chrome) rebuilds only when
     // the count changes, not on every booking reload.
     final pending = ref.watch(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/repositories.dart';
+import '../../core/data/supabase_repositories.dart';
 import '../../core/models/enums.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/async_view.dart';
@@ -17,44 +18,47 @@ class RequestsScreen extends ConsumerWidget {
   const RequestsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => LargeTitlePage(
-    title: 'Requests',
-    body: AsyncView(
-      value: ref.watch(pendingBookingsProvider),
-      onRetry: () => ref.invalidate(pendingBookingsProvider),
-      builder: (pending) {
-        // New requests arrive from the WhatsApp bot, so pull-to-refresh
-        // works on the empty list too.
-        return Readable(
-          builder: (_, insets) => PullToRefresh(
-            onRefresh: () => ref.refresh(pendingBookingsProvider.future),
-            child: pending.isEmpty
-                ? ListView(
-                    padding: insets,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: const [
-                      EmptyState(
-                        'No pending requests',
-                        hint: 'Pull down to check for new requests.',
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(appointmentsRealtimeProvider);
+    return LargeTitlePage(
+      title: 'Requests',
+      body: AsyncView(
+        value: ref.watch(pendingBookingsProvider),
+        onRetry: () => ref.invalidate(pendingBookingsProvider),
+        builder: (pending) {
+          // New requests arrive from the WhatsApp bot, so pull-to-refresh
+          // works on the empty list too.
+          return Readable(
+            builder: (_, insets) => PullToRefresh(
+              onRefresh: () => ref.refresh(pendingBookingsProvider.future),
+              child: pending.isEmpty
+                  ? ListView(
+                      padding: insets,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: const [
+                        EmptyState(
+                          'No new requests',
+                          hint: 'Pull down to check for new requests.',
+                        ),
+                      ],
+                    )
+                  : ListView.separated(
+                      padding: insets,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: pending.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: ManisSpace.s3),
+                      itemBuilder: (_, i) => _RequestCard(
+                        pending[i],
+                        key: ValueKey(pending[i].appointment.appointmentId),
                       ),
-                    ],
-                  )
-                : ListView.separated(
-                    padding: insets,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: pending.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: ManisSpace.s3),
-                    itemBuilder: (_, i) => _RequestCard(
-                      pending[i],
-                      key: ValueKey(pending[i].appointment.appointmentId),
                     ),
-                  ),
-          ),
-        );
-      },
-    ),
-  );
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _RequestCard extends ConsumerStatefulWidget {
@@ -108,10 +112,13 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
         messenger,
         "${b.customer.name}'s request was already updated. The list is refreshed.",
       );
-    } catch (_) {
+    } catch (e) {
       showSnack(
         messenger,
-        "Couldn't save. Check your connection and try again.",
+        formatErrorMessage(
+          e,
+          "Couldn't save. Check your connection and try again.",
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
