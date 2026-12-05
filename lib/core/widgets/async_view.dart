@@ -1,9 +1,30 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/manis_theme.dart';
 import 'confirm_dialog.dart';
+
+String formatErrorMessage(Object error, String connectionFallback) {
+  if (error is ParallelWaitError) {
+    final inner = error.errors.toString();
+    return inner;
+  }
+  if (error is SocketException ||
+      error is http.ClientException ||
+      error is TimeoutException ||
+      error is AuthRetryableFetchException) {
+    return connectionFallback;
+  }
+  if (error is PostgrestException) return error.message;
+  if (error is StateError) return error.message;
+  return error.toString();
+}
 
 /// Loading, error-with-retry and data states for one provider value.
 /// A failed refresh keeps showing the last data instead of blanking the screen.
@@ -29,14 +50,17 @@ class AsyncView<T> extends StatelessWidget {
         child: const CupertinoActivityIndicator(),
       ),
     ),
-    error: (_, _) => Center(
+    error: (err, _) => Center(
       child: Padding(
         padding: const EdgeInsets.all(ManisSpace.s6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              "Couldn't load this. Check your connection and try again.",
+            Text(
+              formatErrorMessage(
+                err,
+                "Couldn't load this. Check your connection and try again.",
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: ManisSpace.s4),

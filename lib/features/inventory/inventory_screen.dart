@@ -41,10 +41,13 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       await ref.read(inventoryProvider.future);
     } on ArgumentError catch (e) {
       showSnack(messenger, '${e.message}');
-    } catch (_) {
+    } catch (e) {
       showSnack(
         messenger,
-        "Couldn't save. Check your connection and try again.",
+        formatErrorMessage(
+          e,
+          "Couldn't save. Check your connection and try again.",
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving.remove(item.itemId));

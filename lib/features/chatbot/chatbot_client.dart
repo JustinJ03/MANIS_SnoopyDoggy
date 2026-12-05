@@ -2,59 +2,74 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _chatbotUrl = String.fromEnvironment('CHATBOT_URL');
 
 enum ReplyVerdict { unreviewed, ok, wrong }
 
-class BotConversationLog {
-  const BotConversationLog({
-    required this.id,
-    required this.sessionId,
-    required this.channel,
-    required this.customerMessage,
-    required this.botReply,
-    required this.timestamp,
-    this.verdict = ReplyVerdict.unreviewed,
+enum MessageSender { customer, bot }
+
+class ChatMessageLog {
+  const ChatMessageLog({
+    required this.messageId,
+    required this.customerId,
+    required this.sender,
+    required this.content,
+    required this.createdAt,
+    this.feedback = ReplyVerdict.unreviewed,
+    this.customerName,
+    this.whatsappPhone,
   });
 
-  final String id;
-  final String sessionId;
-  final String channel;
-  final String customerMessage;
-  final String botReply;
-  final DateTime timestamp;
-  final ReplyVerdict verdict;
+  final String messageId;
+  final String customerId;
+  final MessageSender sender;
+  final String content;
+  final DateTime createdAt;
+  final ReplyVerdict feedback;
+  final String? customerName;
+  final String? whatsappPhone;
 
-  BotConversationLog copyWith({ReplyVerdict? verdict}) => BotConversationLog(
-    id: id,
-    sessionId: sessionId,
-    channel: channel,
-    customerMessage: customerMessage,
-    botReply: botReply,
-    timestamp: timestamp,
-    verdict: verdict ?? this.verdict,
+  ChatMessageLog copyWith({ReplyVerdict? feedback}) => ChatMessageLog(
+    messageId: messageId,
+    customerId: customerId,
+    sender: sender,
+    content: content,
+    createdAt: createdAt,
+    feedback: feedback ?? this.feedback,
+    customerName: customerName,
+    whatsappPhone: whatsappPhone,
   );
 
-  factory BotConversationLog.fromJson(Map<String, dynamic> json) {
-    final rawVerdict = (json['verdict'] ?? json['rating'] ?? 'unreviewed')
-        .toString()
-        .toLowerCase();
-    final verdict = switch (rawVerdict) {
+  factory ChatMessageLog.fromJson(Map<String, dynamic> json) {
+    final rawFeedback = json['feedback']?.toString().toLowerCase();
+    final feedback = switch (rawFeedback) {
       'ok' => ReplyVerdict.ok,
       'wrong' => ReplyVerdict.wrong,
       _ => ReplyVerdict.unreviewed,
     };
-    return BotConversationLog(
-      id: json['id'].toString(),
-      sessionId: (json['session_id'] ?? '').toString(),
-      channel: (json['channel'] ?? 'WHATSAPP').toString(),
-      customerMessage: (json['customer_message'] ?? '').toString(),
-      botReply: (json['bot_reply'] ?? '').toString(),
-      timestamp:
-          DateTime.tryParse((json['timestamp'] ?? '').toString()) ??
+
+    final rawSender = (json['sender'] ?? 'customer').toString().toLowerCase();
+    final sender = rawSender == 'bot'
+        ? MessageSender.bot
+        : MessageSender.customer;
+
+    final customer = json['customers'] is Map<String, dynamic>
+        ? json['customers'] as Map<String, dynamic>
+        : null;
+
+    return ChatMessageLog(
+      messageId: json['message_id'].toString(),
+      customerId: json['customer_id'].toString(),
+      sender: sender,
+      content: (json['content'] ?? '').toString(),
+      createdAt:
+          DateTime.tryParse((json['created_at'] ?? '').toString()) ??
           DateTime.now(),
-      verdict: verdict,
+      feedback: feedback,
+      customerName: customer?['name']?.toString(),
+      whatsappPhone: customer?['whatsapp_phone']?.toString(),
     );
   }
 }
@@ -64,28 +79,33 @@ class FaqEntry {
     required this.id,
     required this.question,
     required this.answer,
+    this.updatedAt,
   });
 
   final String id;
   final String question;
   final String answer;
+  final DateTime? updatedAt;
 
-  FaqEntry copyWith({String? question, String? answer}) => FaqEntry(
-    id: id,
-    question: question ?? this.question,
-    answer: answer ?? this.answer,
-  );
+  FaqEntry copyWith({String? question, String? answer, DateTime? updatedAt}) =>
+      FaqEntry(
+        id: id,
+        question: question ?? this.question,
+        answer: answer ?? this.answer,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
 
   factory FaqEntry.fromJson(Map<String, dynamic> json) => FaqEntry(
     id: json['id'].toString(),
     question: (json['question'] ?? '').toString(),
     answer: (json['answer'] ?? '').toString(),
+    updatedAt: DateTime.tryParse((json['updated_at'] ?? '').toString()),
   );
 }
 
 abstract interface class BotAdminRepository {
-  Future<List<BotConversationLog>> fetchLogs();
-  Future<void> setLogVerdict(String logId, ReplyVerdict verdict);
+  Future<List<ChatMessageLog>> fetchLogs();
+  Future<void> setMessageFeedback(String messageId, ReplyVerdict feedback);
   Future<List<FaqEntry>> fetchFaqs();
   Future<FaqEntry> saveFaq({
     String? id,
@@ -96,42 +116,151 @@ abstract interface class BotAdminRepository {
 }
 
 final botAdminRepositoryProvider = Provider<BotAdminRepository>((ref) {
-  if (_chatbotUrl.isEmpty) return MockBotAdminRepository();
-  return HttpBotAdminRepository(baseUrl: _chatbotUrl);
+  if (_chatbotUrl.isNotEmpty) {
+    return HttpBotAdminRepository(baseUrl: _chatbotUrl);
+  }
+  return SupabaseBotAdminRepository(Supabase.instance.client);
 });
+
+/// Reads and updates `public.chat_messages` and `public.faq_entries` in Supabase.
+class SupabaseBotAdminRepository implements BotAdminRepository {
+  SupabaseBotAdminRepository(this._client);
+
+  final SupabaseClient _client;
+
+  static const _messagesTable = 'chat_messages';
+  static const _faqsTable = 'faq_entries';
+
+  @override
+  Future<List<ChatMessageLog>> fetchLogs() async {
+    final rows = await _client
+        .from(_messagesTable)
+        .select(
+          'message_id, customer_id, sender, content, feedback, created_at, '
+          'customers(name, whatsapp_phone)',
+        )
+        .order('created_at', ascending: false);
+    return [for (final row in rows) ChatMessageLog.fromJson(row)];
+  }
+
+  @override
+  Future<void> setMessageFeedback(
+    String messageId,
+    ReplyVerdict feedback,
+  ) async {
+    // DB check constraint allows only NULL, 'ok', or 'wrong'.
+    final dbValue = switch (feedback) {
+      ReplyVerdict.ok => 'ok',
+      ReplyVerdict.wrong => 'wrong',
+      ReplyVerdict.unreviewed => null,
+    };
+    await _client
+        .from(_messagesTable)
+        .update({'feedback': dbValue})
+        .eq('message_id', messageId);
+  }
+
+  @override
+  Future<List<FaqEntry>> fetchFaqs() async {
+    final rows = await _client
+        .from(_faqsTable)
+        .select('id, question, answer, updated_at')
+        .order('updated_at', ascending: false);
+    return [for (final row in rows) FaqEntry.fromJson(row)];
+  }
+
+  @override
+  Future<FaqEntry> saveFaq({
+    String? id,
+    required String question,
+    required String answer,
+  }) async {
+    final payload = {
+      'question': question,
+      'answer': answer,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    final row = id == null
+        ? await _client
+              .from(_faqsTable)
+              .insert(payload)
+              .select('id, question, answer, updated_at')
+              .single()
+        : await _client
+              .from(_faqsTable)
+              .update(payload)
+              .eq('id', id)
+              .select('id, question, answer, updated_at')
+              .single();
+    return FaqEntry.fromJson(row);
+  }
+
+  @override
+  Future<void> deleteFaq(String id) async {
+    await _client.from(_faqsTable).delete().eq('id', id);
+  }
+}
 
 class HttpBotAdminRepository implements BotAdminRepository {
   HttpBotAdminRepository({required this.baseUrl});
   final String baseUrl;
 
+  static const _headers = {
+    'Content-Type': 'application/json',
+    'ngrok-skip-browser-warning': 'true',
+  };
+
+  void _ensureConfigured() {
+    if (baseUrl.isEmpty) {
+      throw StateError('CHATBOT_URL is not configured in env.json.');
+    }
+  }
+
   @override
-  Future<List<BotConversationLog>> fetchLogs() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/v1/bot/logs'));
+  Future<List<ChatMessageLog>> fetchLogs() async {
+    _ensureConfigured();
+    final res = await http.get(
+      Uri.parse('$baseUrl/api/v1/bot/logs'),
+      headers: _headers,
+    );
     if (res.statusCode != 200) {
       throw Exception('Failed to load logs (${res.statusCode})');
     }
     final list = jsonDecode(res.body) as List<dynamic>;
     return [
       for (final item in list)
-        BotConversationLog.fromJson(item as Map<String, dynamic>),
+        ChatMessageLog.fromJson(item as Map<String, dynamic>),
     ];
   }
 
   @override
-  Future<void> setLogVerdict(String logId, ReplyVerdict verdict) async {
+  Future<void> setMessageFeedback(
+    String messageId,
+    ReplyVerdict feedback,
+  ) async {
+    _ensureConfigured();
+    final dbValue = switch (feedback) {
+      ReplyVerdict.ok => 'ok',
+      ReplyVerdict.wrong => 'wrong',
+      ReplyVerdict.unreviewed => null,
+    };
     final res = await http.patch(
-      Uri.parse('$baseUrl/api/v1/bot/logs/$logId'),
-      headers: const {'Content-Type': 'application/json'},
-      body: jsonEncode({'verdict': verdict.name}),
+      Uri.parse('$baseUrl/api/v1/bot/logs/$messageId'),
+      headers: _headers,
+      body: jsonEncode({'feedback': dbValue}),
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Failed to update verdict (${res.statusCode})');
+      throw Exception('Failed to update feedback (${res.statusCode})');
     }
   }
 
   @override
   Future<List<FaqEntry>> fetchFaqs() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/v1/bot/faqs'));
+    _ensureConfigured();
+    final res = await http.get(
+      Uri.parse('$baseUrl/api/v1/bot/faqs'),
+      headers: _headers,
+    );
     if (res.statusCode != 200) {
       throw Exception('Failed to load FAQs (${res.statusCode})');
     }
@@ -147,16 +276,16 @@ class HttpBotAdminRepository implements BotAdminRepository {
     required String question,
     required String answer,
   }) async {
+    _ensureConfigured();
     final isNew = id == null;
     final uri = isNew
         ? Uri.parse('$baseUrl/api/v1/bot/faqs')
         : Uri.parse('$baseUrl/api/v1/bot/faqs/$id');
     final body = jsonEncode({'question': question, 'answer': answer});
-    const headers = {'Content-Type': 'application/json'};
 
     final res = isNew
-        ? await http.post(uri, headers: headers, body: body)
-        : await http.put(uri, headers: headers, body: body);
+        ? await http.post(uri, headers: _headers, body: body)
+        : await http.put(uri, headers: _headers, body: body);
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('Failed to save FAQ (${res.statusCode})');
@@ -166,100 +295,14 @@ class HttpBotAdminRepository implements BotAdminRepository {
 
   @override
   Future<void> deleteFaq(String id) async {
-    final res = await http.delete(Uri.parse('$baseUrl/api/v1/bot/faqs/$id'));
+    _ensureConfigured();
+    final res = await http.delete(
+      Uri.parse('$baseUrl/api/v1/bot/faqs/$id'),
+      headers: _headers,
+    );
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('Failed to delete FAQ (${res.statusCode})');
     }
-  }
-}
-
-class MockBotAdminRepository implements BotAdminRepository {
-  final List<BotConversationLog> _logs = [
-    BotConversationLog(
-      id: 'log-1',
-      sessionId: 'wa-60123456789',
-      channel: 'WHATSAPP',
-      customerMessage: 'Hi, do you have slots for a full groom this Saturday?',
-      botReply: 'Yes! We have openings at 10:00 AM and 2:30 PM this Saturday. Which slot works for you?',
-      timestamp: DateTime.now().subtract(const Duration(minutes: 42)),
-      verdict: ReplyVerdict.ok,
-    ),
-    BotConversationLog(
-      id: 'log-2',
-      sessionId: 'wa-60198765432',
-      channel: 'WHATSAPP',
-      customerMessage: 'How much is nail clipping only?',
-      botReply: 'Nail clipping starts at RM 35 as an add-on service.',
-      timestamp: DateTime.now().subtract(const Duration(hours: 3)),
-      verdict: ReplyVerdict.wrong,
-    ),
-    BotConversationLog(
-      id: 'log-3',
-      sessionId: 'flutter-173324',
-      channel: 'FLUTTER_APP',
-      customerMessage: 'Where is your salon located?',
-      botReply: 'We are open Tuesday to Sunday, 9:30 AM – 6:30 PM. Share your preferred day to book!',
-      timestamp: DateTime.now().subtract(const Duration(hours: 5)),
-    ),
-  ];
-
-  final List<FaqEntry> _faqs = [
-    const FaqEntry(
-      id: 'faq-1',
-      question: 'What are your opening hours?',
-      answer: 'Tuesday to Sunday, 9:30 AM – 6:30 PM. Closed on Mondays.',
-    ),
-    const FaqEntry(
-      id: 'faq-2',
-      question: 'How much is nail clipping?',
-      answer:
-          'Nail clipping is RM 15 standalone or RM 10 as a grooming add-on.',
-    ),
-    const FaqEntry(
-      id: 'faq-3',
-      question: 'Do you accept walk-ins?',
-      answer: 'We recommend booking in advance, though same-day slots are welcome if available.',
-    ),
-  ];
-
-  @override
-  Future<List<BotConversationLog>> fetchLogs() async => List.of(_logs);
-
-  @override
-  Future<void> setLogVerdict(String logId, ReplyVerdict verdict) async {
-    final idx = _logs.indexWhere((l) => l.id == logId);
-    if (idx != -1) {
-      _logs[idx] = _logs[idx].copyWith(verdict: verdict);
-    }
-  }
-
-  @override
-  Future<List<FaqEntry>> fetchFaqs() async => List.of(_faqs);
-
-  @override
-  Future<FaqEntry> saveFaq({
-    String? id,
-    required String question,
-    required String answer,
-  }) async {
-    if (id == null) {
-      final created = FaqEntry(
-        id: 'faq-${DateTime.now().millisecondsSinceEpoch}',
-        question: question,
-        answer: answer,
-      );
-      _faqs.insert(0, created);
-      return created;
-    }
-    final idx = _faqs.indexWhere((f) => f.id == id);
-    final updated = FaqEntry(id: id, question: question, answer: answer);
-    if (idx != -1) _faqs[idx] = updated;
-    return updated;
-  }
-
-  @override
-  Future<void> deleteFaq(String id) async {
-    _faqs.removeWhere((f) => f.id == id);
   }
 }
 
