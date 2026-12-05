@@ -54,6 +54,6 @@ void main() {
     for (final name in ['Tan Mei Ling', 'Priya Raj', 'Sarah Lim']) {
       await decide(tester, name, 'Reject');
     }
-    expect(find.text('No pending requests'), findsOneWidget);
+    expect(find.text('No new requests'), findsOneWidget);
   });
 }
