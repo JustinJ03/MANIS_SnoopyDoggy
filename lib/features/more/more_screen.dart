@@ -30,6 +30,13 @@ class MoreScreen extends ConsumerWidget {
             onTap: () => context.go('/more/services'),
           ),
           ListTile(
+            leading: const Icon(CupertinoIcons.chart_bar),
+            title: const Text('Sales'),
+            subtitle: const Text('Monthly revenue and Excel export'),
+            trailing: const Icon(CupertinoIcons.chevron_forward),
+            onTap: () => context.go('/more/sales'),
+          ),
+          ListTile(
             leading: const Icon(CupertinoIcons.chat_bubble_2),
             title: const Text('Bot Logs & FAQ'),
             subtitle: const Text('Review replies and edit FAQ answers'),

@@ -12,6 +12,7 @@ import '../features/help/help_screen.dart';
 import '../features/inventory/inventory_screen.dart';
 import '../features/more/more_screen.dart';
 import '../features/requests/requests_screen.dart';
+import '../features/sales/sales_screen.dart';
 import '../features/schedule/schedule_screen.dart';
 import '../features/services/service_form_screen.dart';
 import '../features/services/services_screen.dart';
@@ -70,6 +71,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
               ]),
               page('assistant', const ChatbotScreen()),
+              page('sales', const SalesScreen()),
               page('help', const HelpScreen()),
             ]),
           ),

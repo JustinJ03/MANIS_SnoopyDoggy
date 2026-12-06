@@ -55,4 +55,8 @@ const _months = [
 String formatDate(DateTime mytDay) =>
     '${_days[mytDay.weekday - 1]}, ${mytDay.day} ${_months[mytDay.month - 1]} ${mytDay.year}';
 
+/// "Dec 2026".
+String formatMonth(DateTime mytMonth) =>
+    '${_months[mytMonth.month - 1]} ${mytMonth.year}';
+
 String formatRm(num amount) => 'RM ${amount.toStringAsFixed(2)}';
