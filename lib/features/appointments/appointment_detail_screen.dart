@@ -13,8 +13,7 @@ import '../../core/widgets/status_label.dart';
 import '../../theme/manis_theme.dart';
 import '../customers/customers_screen.dart';
 
-/// UI-04 Appointment detail: full booking info, cancel, and Mark Completed
-/// (BR-12, FR-07, FR-11, FR-12).
+/// UI-04 Appointment detail: full booking info, cancel, and Mark Completed.
 class AppointmentDetailScreen extends ConsumerStatefulWidget {
   const AppointmentDetailScreen({super.key, required this.appointmentId});
   final String appointmentId;
@@ -62,17 +61,27 @@ class _AppointmentDetailScreenState
     }
   }
 
+  Future<void> _move(Booking b, AppointmentStatus next) async {
+    final a = await ref
+        .read(appointmentRepositoryProvider)
+        .changeStatus(b.appointment.appointmentId, next);
+    invalidateBookings(ref, a);
+  }
+
+  // shortcut: only the status changes; the `sales` row and stock deduction
+  // (BR-12, FR-07, FR-12) are not written by the app yet. Add them once the
+  // team agrees who records the sale (app, bot or a database trigger).
   Future<void> _complete(Booking b) => _run(
     b,
     title: 'Mark completed?',
     message:
-        'Records a ${formatRm(b.service.priceRm)} ${b.service.serviceType} '
-        'sale and deducts the stock ${b.service.name} uses.',
+        "${b.customer.name}'s ${b.service.name} moves to their visit history.",
     confirmLabel: 'Mark completed',
     destructive: false,
     action: () async {
-      final sale = await completeBooking(ref, b);
-      return 'Completed. ${formatRm(sale.amountRm)} recorded.';
+      await _move(b, AppointmentStatus.completed);
+      ref.invalidate(monthSalesProvider);
+      return 'Marked completed.';
     },
   );
 
@@ -83,13 +92,7 @@ class _AppointmentDetailScreenState
     confirmLabel: 'Cancel booking',
     destructive: true,
     action: () async {
-      final a = await ref
-          .read(appointmentRepositoryProvider)
-          .changeStatus(
-            b.appointment.appointmentId,
-            AppointmentStatus.cancelled,
-          );
-      invalidateBookings(ref, a);
+      await _move(b, AppointmentStatus.cancelled);
       return 'Booking cancelled.';
     },
   );
@@ -112,7 +115,10 @@ class _AppointmentDetailScreenState
         onRetry: () => ref.invalidate(bookingProvider(id)),
         builder: (b) {
           final a = b.appointment;
-          final notes = present(b.customer.profile.treatmentNotes);
+          final profile = b.customer.profile;
+          final notes = present(profile.treatmentNotes);
+          final allergy = present(profile.allergyAlert);
+          final shape = present(profile.preferredNailShape);
           return Readable(
             builder: (context, insets) => ListView(
               padding: insets,
@@ -136,13 +142,25 @@ class _AppointmentDetailScreenState
                   contentPadding: EdgeInsets.zero,
                   title: Text(b.customer.name),
                   subtitle: Text(b.customer.whatsappPhone),
-                  trailing: const Icon(CupertinoIcons.chevron_forward),
-                  onTap: () => context.go('/customers/${a.customerId}'),
+                  trailing: a.customerId == null
+                      ? null
+                      : const Icon(CupertinoIcons.chevron_forward),
+                  onTap: a.customerId == null
+                      ? null
+                      : () => context.go('/customers/${a.customerId}'),
                 ),
                 Wrap(
                   spacing: ManisSpace.s2,
                   runSpacing: ManisSpace.s2,
-                  children: profileLabels(b.customer.profile),
+                  children: [
+                    if (allergy != null)
+                      StatusLabel(
+                        'Allergy: $allergy',
+                        tone: Tone.danger,
+                        icon: CupertinoIcons.exclamationmark_triangle,
+                      ),
+                    if (shape != null) StatusLabel('Shape: $shape'),
+                  ],
                 ),
                 if (notes != null) ...[
                   const SizedBox(height: ManisSpace.s2),

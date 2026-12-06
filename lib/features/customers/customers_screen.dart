@@ -11,30 +11,10 @@ import '../../core/widgets/readable.dart';
 import '../../core/widgets/status_label.dart';
 import '../../theme/manis_theme.dart';
 
-/// Empty or whitespace-only text from the API counts as missing.
-String? present(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
+/// A profile field worth showing: null for missing or blank text.
+String? present(String? v) => (v == null || v.trim().isEmpty) ? null : v.trim();
 
-/// Allergy (danger) and nail-shape labels, shared by list and profile.
-List<Widget> profileLabels(CustomerProfile p) => [
-  if (present(p.allergyAlert) case final a?)
-    StatusLabel(
-      'Allergy: $a',
-      tone: Tone.danger,
-      icon: CupertinoIcons.exclamationmark_triangle,
-    ),
-  if (present(p.preferredNailShape) case final s?) StatusLabel('Shape: $s'),
-];
-
-/// Matches name or phone, ignoring case, spaces and dashes.
-bool matchesCustomer(Customer c, String query) {
-  String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s-]'), '');
-  final q = norm(query);
-  return q.isEmpty ||
-      norm(c.name).contains(q) ||
-      norm(c.whatsappPhone).contains(q);
-}
-
-/// UI-06 Customer list with instant search (FR-11, NFR-01).
+/// UI-06 Customers: every customer, searchable by name or WhatsApp number.
 class CustomersScreen extends ConsumerStatefulWidget {
   const CustomersScreen({super.key});
 
@@ -45,88 +25,128 @@ class CustomersScreen extends ConsumerStatefulWidget {
 class _CustomersScreenState extends ConsumerState<CustomersScreen> {
   var _query = '';
 
+  bool _matches(Customer c) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    final digits = q.replaceAll(RegExp(r'\D'), '');
+    return c.name.toLowerCase().contains(q) ||
+        (digits.isNotEmpty &&
+            c.whatsappPhone.replaceAll(RegExp(r'\D'), '').contains(digits));
+  }
+
   @override
   Widget build(BuildContext context) {
     final value = ref.watch(customersProvider);
-    final text = Theme.of(context).textTheme;
-    final list = [
-      for (final c in value.value ?? const <Customer>[])
-        if (matchesCustomer(c, _query)) c,
+    final all = value.value;
+    final shown = [
+      for (final c in all ?? const <Customer>[])
+        if (_matches(c)) c,
     ];
     return LargeTitlePage(
       title: 'Customers',
       body: Readable(
         builder: (context, insets) => PullToRefresh(
           onRefresh: () => ref.refresh(customersProvider.future),
-          child: ListView.separated(
+          child: ListView(
             padding: insets,
             physics: const AlwaysScrollableScrollPhysics(),
-            // Row 0 is the search field; row 1 the loading/error/empty state
-            // when nothing matches; otherwise one row per customer.
-            itemCount:
-                1 + (value.hasValue && list.isNotEmpty ? list.length : 1),
-            separatorBuilder: (_, _) => const SizedBox(height: ManisSpace.s3),
-            itemBuilder: (_, n) {
-              if (n == 0) {
-                return CupertinoSearchTextField(
-                  placeholder: 'Search name or phone',
-                  // 48 dp touch target (NFR-03); the stock field is 36 dp.
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    5.5,
-                    17,
-                    5.5,
-                    17,
-                  ),
-                  onChanged: (v) => setState(() => _query = v),
-                );
-              }
-              if (!value.hasValue || list.isEmpty) {
-                return AsyncView(
-                  value: value,
-                  onRetry: () => ref.invalidate(customersProvider),
-                  builder: (_) => Center(
-                    child: EmptyState(
-                      _query.isEmpty ? 'No customers yet' : 'No matches',
-                      hint: _query.isEmpty
-                          ? 'Customers appear when they book on WhatsApp.'
-                          : null,
-                    ),
-                  ),
-                );
-              }
-              final c = list[n - 1];
-              final labels = profileLabels(c.profile);
-              return Card(
-                clipBehavior: Clip.antiAlias,
-                child: MergeSemantics(
-                  child: Semantics(
-                    button: true,
-                    hint: 'Opens customer profile',
-                    child: InkWell(
-                      onTap: () => context.go('/customers/${c.customerId}'),
-                      child: Padding(
-                        padding: const EdgeInsets.all(ManisSpace.s4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(c.name, style: text.titleSmall),
-                            Text(c.whatsappPhone, style: text.bodySmall),
-                            if (labels.isNotEmpty) ...[
-                              const SizedBox(height: ManisSpace.s2),
-                              Wrap(
-                                spacing: ManisSpace.s2,
-                                runSpacing: ManisSpace.s2,
-                                children: labels,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+            children: [
+              TextField(
+                decoration: const InputDecoration(
+                  hintText: 'Search name or WhatsApp number',
+                  prefixIcon: Icon(CupertinoIcons.search),
                 ),
-              );
-            },
+                textInputAction: TextInputAction.search,
+                onChanged: (v) => setState(() => _query = v),
+              ),
+              const SizedBox(height: ManisSpace.s3),
+              if (all == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: ManisSpace.s8),
+                  child: AsyncView(
+                    value: value,
+                    onRetry: () => ref.invalidate(customersProvider),
+                    builder: (_) => const SizedBox.shrink(),
+                  ),
+                )
+              else if (all.isEmpty)
+                const EmptyState(
+                  'No customers yet',
+                  hint: 'Customers appear here after they message the bot.',
+                )
+              else if (shown.isEmpty)
+                EmptyState('No customers match "${_query.trim()}"')
+              else ...[
+                Text(
+                  '${shown.length} of ${all.length} customers',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: ManisSpace.s2),
+                for (final c in shown) ...[
+                  _CustomerCard(c, key: ValueKey(c.customerId)),
+                  const SizedBox(height: ManisSpace.s3),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomerCard extends StatelessWidget {
+  const _CustomerCard(this.customer, {super.key});
+  final Customer customer;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final allergy = present(customer.profile.allergyAlert);
+    final shape = present(customer.profile.preferredNailShape);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: MergeSemantics(
+        child: Semantics(
+          button: true,
+          hint: 'Opens customer profile',
+          child: InkWell(
+            onTap: () => context.go('/customers/${customer.customerId}'),
+            child: Padding(
+              padding: const EdgeInsets.all(ManisSpace.s4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(customer.name, style: text.titleSmall),
+                        if (customer.whatsappPhone.isNotEmpty &&
+                            customer.whatsappPhone != customer.name)
+                          Text(customer.whatsappPhone, style: text.bodySmall),
+                        if (allergy != null || shape != null) ...[
+                          const SizedBox(height: ManisSpace.s2),
+                          Wrap(
+                            spacing: ManisSpace.s2,
+                            runSpacing: ManisSpace.s2,
+                            children: [
+                              if (allergy != null)
+                                StatusLabel(
+                                  'Allergy: $allergy',
+                                  tone: Tone.danger,
+                                  icon: CupertinoIcons.exclamationmark_triangle,
+                                ),
+                              if (shape != null) StatusLabel('Shape: $shape'),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const Icon(CupertinoIcons.chevron_forward),
+                ],
+              ),
+            ),
           ),
         ),
       ),

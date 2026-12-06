@@ -22,6 +22,18 @@ abstract interface class BookingStore {
   Future<Appointment?> findAppointmentById(String appointmentId);
   Future<Appointment> insertAppointment(Appointment appointment);
   Future<Appointment> updateAppointment(Appointment appointment);
+
+  Future<List<InventoryItem>> listInventoryItems();
+  Future<InventoryItem?> findInventoryItemById(String itemId);
+  Future<InventoryItem> upsertInventoryItem(InventoryItem item);
+
+  Future<List<NotificationRecord>> listNotifications();
+  Future<bool> hasSentNotification({
+    required String appointmentId,
+    required NotificationType type,
+    required NotificationChannel channel,
+  });
+  Future<NotificationRecord> insertNotification(NotificationRecord record);
 }
 
 /// Thread-safe in-memory store seeded with MANIS services and public designs.
@@ -31,6 +43,8 @@ class InMemoryBookingStore implements BookingStore {
     List<DesignItem>? designs,
     List<Customer>? customers,
     List<Appointment>? appointments,
+    List<InventoryItem>? inventoryItems,
+    List<NotificationRecord>? notifications,
   }) : _services = List.of(services ?? _defaultServices()),
        _designs = List.of(designs ?? _defaultDesigns()),
        _customers = {
@@ -38,12 +52,18 @@ class InMemoryBookingStore implements BookingStore {
        },
        _appointments = {
          for (final a in appointments ?? <Appointment>[]) a.appointmentId: a,
-       };
+       },
+       _inventory = {
+         for (final i in inventoryItems ?? _defaultInventory()) i.itemId: i,
+       },
+       _notifications = List.of(notifications ?? <NotificationRecord>[]);
 
   final List<ServiceItem> _services;
   final List<DesignItem> _designs;
   final Map<String, Customer> _customers;
   final Map<String, Appointment> _appointments;
+  final Map<String, InventoryItem> _inventory;
+  final List<NotificationRecord> _notifications;
   int _seq = 100;
 
   String _nextId(String prefix) => '$prefix-${++_seq}';
@@ -172,6 +192,77 @@ class InMemoryBookingStore implements BookingStore {
     return appointment;
   }
 
+  @override
+  Future<List<InventoryItem>> listInventoryItems() async =>
+      [..._inventory.values]..sort((a, b) => a.name.compareTo(b.name));
+
+  @override
+  Future<InventoryItem?> findInventoryItemById(String itemId) async =>
+      _inventory[itemId];
+
+  @override
+  Future<InventoryItem> upsertInventoryItem(InventoryItem item) async {
+    final id = item.itemId.isEmpty ? _nextId('inv') : item.itemId;
+    final existing = _inventory[id];
+    // Clear alert flag automatically once restocked above reorderLevel.
+    final alertSent = item.quantity > item.reorderLevel
+        ? false
+        : (item.lowStockAlertSent || (existing?.lowStockAlertSent ?? false));
+    final stored = InventoryItem(
+      itemId: id,
+      name: item.name,
+      unit: item.unit,
+      quantity: item.quantity,
+      reorderLevel: item.reorderLevel,
+      lowStockAlertSent: alertSent,
+    );
+    _inventory[id] = stored;
+    return stored;
+  }
+
+  @override
+  Future<List<NotificationRecord>> listNotifications() async =>
+      List.unmodifiable(_notifications);
+
+  @override
+  Future<bool> hasSentNotification({
+    required String appointmentId,
+    required NotificationType type,
+    required NotificationChannel channel,
+  }) async => _notifications.any(
+    (n) =>
+        n.appointmentId == appointmentId &&
+        n.type == type &&
+        n.channel == channel &&
+        n.sentAt != null &&
+        n.delivered,
+  );
+
+  @override
+  Future<NotificationRecord> insertNotification(
+    NotificationRecord record,
+  ) async {
+    final id = record.notificationId.isEmpty
+        ? _nextId('notif')
+        : record.notificationId;
+    final stored = NotificationRecord(
+      notificationId: id,
+      customerId: record.customerId,
+      appointmentId: record.appointmentId,
+      itemId: record.itemId,
+      type: record.type,
+      channel: record.channel,
+      scheduledAt: record.scheduledAt,
+      sentAt: record.sentAt,
+      recipient: record.recipient,
+      body: record.body,
+      delivered: record.delivered,
+      error: record.error,
+    );
+    _notifications.add(stored);
+    return stored;
+  }
+
   static String normalizePhone(String raw) =>
       raw.replaceAll(RegExp(r'[^0-9+]'), '');
 
@@ -245,6 +336,23 @@ class InMemoryBookingStore implements BookingStore {
       title: 'Internal Draft Design',
       imageUrl: 'https://manis.example/designs/draft.jpg',
       isPublic: false,
+    ),
+  ];
+
+  static List<InventoryItem> _defaultInventory() => const [
+    InventoryItem(
+      itemId: 'inv-top-coat',
+      name: 'No-Wipe Top Coat',
+      unit: 'bottle',
+      quantity: 8,
+      reorderLevel: 3,
+    ),
+    InventoryItem(
+      itemId: 'inv-builder-gel',
+      name: 'Builder Gel Clear',
+      unit: 'jar',
+      quantity: 4,
+      reorderLevel: 2,
     ),
   ];
 }

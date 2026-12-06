@@ -41,7 +41,7 @@ void main() {
       for (final path in [
         '/appointments/apt-1', // UI-04
         '/customers/cus-1', // UI-06
-        '/more/sales', // UI-08
+        '/more/reports', // UI-08
         '/more/assistant', // UI-09
         '/more/help', // UI-10
         '/more/services',

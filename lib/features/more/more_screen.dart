@@ -23,18 +23,18 @@ class MoreScreen extends ConsumerWidget {
           // Rows that open a screen get the iOS disclosure chevron;
           // Log out is an action, so it doesn't.
           ListTile(
+            leading: const Icon(CupertinoIcons.chart_bar),
+            title: const Text('Sales and reports'),
+            subtitle: const Text('Monthly sales by service'),
+            trailing: const Icon(CupertinoIcons.chevron_forward),
+            onTap: () => context.go('/more/reports'),
+          ),
+          ListTile(
             leading: const Icon(CupertinoIcons.sparkles),
             title: const Text('Services'),
             subtitle: const Text('Prices, durations and designs'),
             trailing: const Icon(CupertinoIcons.chevron_forward),
             onTap: () => context.go('/more/services'),
-          ),
-          ListTile(
-            leading: const Icon(CupertinoIcons.chart_bar),
-            title: const Text('Sales'),
-            subtitle: const Text('Monthly revenue and Excel export'),
-            trailing: const Icon(CupertinoIcons.chevron_forward),
-            onTap: () => context.go('/more/sales'),
           ),
           ListTile(
             leading: const Icon(CupertinoIcons.chat_bubble_2),

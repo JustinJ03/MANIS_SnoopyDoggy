@@ -1,3 +1,4 @@
+/// A row of `public.customers`, with its `customer_profiles` row if any.
 class Customer {
   const Customer({
     required this.customerId,

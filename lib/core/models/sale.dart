@@ -1,28 +1,24 @@
-/// FR-12 / BR-10: one sale per completed appointment, grouped by serviceType.
+import 'enums.dart';
+
+/// A row of `public.sales`: the payment for one completed appointment.
 class Sale {
   const Sale({
     required this.saleId,
     required this.appointmentId,
-    required this.serviceType,
-    required this.amountRm,
-    required this.soldAt,
-  });
-
-  final String saleId, appointmentId, serviceType;
-  final double amountRm;
-
-  /// UTC, like every stored instant.
-  final DateTime soldAt;
-}
-
-/// FR-07: stock one service uses up each time it is completed.
-class ServiceItemUsage {
-  const ServiceItemUsage({
     required this.serviceId,
-    required this.itemId,
-    required this.quantity,
+    required this.amountRm,
+    required this.paymentMethod,
+    required this.paidAt,
   });
 
-  final String serviceId, itemId;
-  final int quantity;
+  final String saleId, appointmentId;
+
+  /// The appointment's service, falling back to `sales.service_type` (a
+  /// service uuid despite its name). Null when neither resolves.
+  final String? serviceId;
+  final double amountRm;
+  final PaymentMethod? paymentMethod;
+
+  /// UTC.
+  final DateTime paidAt;
 }

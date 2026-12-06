@@ -21,9 +21,8 @@ class _AlreadyHandled extends MockAppointmentRepository {
   @override
   Future<Appointment> changeStatus(
     String appointmentId,
-    AppointmentStatus next, {
-    DepositStatus? depositStatus,
-  }) async => throw StateError('Cannot change Cancelled to Confirmed.');
+    AppointmentStatus next,
+  ) async => throw StateError('Cannot change Cancelled to Confirmed.');
 }
 
 class _CountingAppointments extends MockAppointmentRepository {
@@ -140,6 +139,9 @@ void main() {
       await tester.pumpAndSettle();
       await tapAlert(tester, 'Reject');
     }
+    await tester.tap(inCard('Aina Sofea', find.text('Keep booking')));
+    await tester.pumpAndSettle();
+    await tapAlert(tester, 'Keep');
     expect(find.text('Pull down to check for new requests.'), findsOneWidget);
     final before = repo.loads;
     await tester.drag(find.text('No new requests'), const Offset(0, 300));
@@ -163,8 +165,8 @@ void main() {
     );
     expect(appointments.days, [todayMyt()]);
     expect(appointments.loads, 1); // tab badge
-    // Today's 3 customers and the 3 pending customers, never the full list.
-    expect(customers.requested.every((ids) => ids.length <= 3), isTrue);
+    // Today's 3 customers and the 4 requests' customers, never all 5.
+    expect(customers.requested.every((ids) => ids.length <= 4), isTrue);
 
     // Confirming a request reloads pending and that one day, nothing else.
     await goTab(tester, 'Requests');

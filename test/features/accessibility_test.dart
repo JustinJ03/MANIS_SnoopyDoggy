@@ -49,7 +49,12 @@ void main() {
 
     await goTab(tester, 'More');
     await expectAccessible(tester, 'More');
-    for (final screen in ['Services', 'Sales', 'Bot Logs & FAQ', 'Help']) {
+    for (final screen in [
+      'Services',
+      'Sales and reports',
+      'Bot Logs & FAQ',
+      'Help',
+    ]) {
       await open(screen);
       await expectAccessible(tester, screen);
       await tester.pageBack();

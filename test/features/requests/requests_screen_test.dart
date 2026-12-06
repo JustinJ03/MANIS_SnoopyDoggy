@@ -5,7 +5,12 @@ import '../../helpers.dart';
 Future<void> decide(WidgetTester tester, String customer, String button) async {
   await tester.tap(inCard(customer, find.text(button)));
   await tester.pumpAndSettle();
-  await tapAlert(tester, button == 'Reject' ? 'Reject' : 'Confirm');
+  await tapAlert(tester, switch (button) {
+    'Reject' => 'Reject',
+    'Approve cancellation' => 'Approve',
+    'Keep booking' => 'Keep',
+    _ => 'Confirm',
+  });
 }
 
 void main() {
@@ -48,12 +53,52 @@ void main() {
     expect(find.text('Priya Raj'), findsOneWidget);
   });
 
+  testWidgets('customer cancellation requests are listed for the owner', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await goTab(tester, 'Requests');
+    expect(find.text('Cancellation requests'), findsOneWidget);
+    expect(find.text('Booking requests'), findsOneWidget);
+    expect(
+      inCard('Aina Sofea', find.text('Cancellation Requested')),
+      findsOneWidget,
+    );
+    expect(inCard('Aina Sofea', find.text('Keep booking')), findsOneWidget);
+  });
+
+  testWidgets('approving a cancellation removes it from Requests', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await goTab(tester, 'Requests');
+    await decide(tester, 'Aina Sofea', 'Approve cancellation');
+    expect(find.text('Aina Sofea'), findsNothing);
+    expect(find.text('Cancellation requests'), findsNothing);
+    expect(
+      find.text("Cancelled Aina Sofea's booking. Slot freed."),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('keeping a booking declines the cancellation', (tester) async {
+    await pumpApp(tester);
+    await goTab(tester, 'Requests');
+    await decide(tester, 'Aina Sofea', 'Keep booking');
+    expect(find.text('Aina Sofea'), findsNothing);
+    expect(
+      find.text("Kept Aina Sofea's booking. Still confirmed."),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('no pending requests shows the empty text', (tester) async {
     await pumpApp(tester);
     await goTab(tester, 'Requests');
     for (final name in ['Tan Mei Ling', 'Priya Raj', 'Sarah Lim']) {
       await decide(tester, name, 'Reject');
     }
+    await decide(tester, 'Aina Sofea', 'Keep booking');
     expect(find.text('No new requests'), findsOneWidget);
   });
 }

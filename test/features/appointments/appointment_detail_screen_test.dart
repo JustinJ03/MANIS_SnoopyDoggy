@@ -19,29 +19,24 @@ void main() {
     expect(find.text('Gel Manicure'), findsOneWidget);
   });
 
-  testWidgets(
-    'BR-12: Mark completed records the sale, deducts stock, adds history',
-    (tester) async {
-      await openDetail(tester, 'Nurul Izzah');
-      await tester.tap(find.text('Mark completed'));
-      await tester.pumpAndSettle();
-      await tapAlert(tester, 'Mark completed');
+  testWidgets('Mark completed closes the booking; the visit shows in history', (
+    tester,
+  ) async {
+    await openDetail(tester, 'Nurul Izzah');
+    await tester.tap(find.text('Mark completed'));
+    await tester.pumpAndSettle();
+    await tapAlert(tester, 'Mark completed');
 
-      expect(find.text('Completed. RM 120.00 recorded.'), findsOneWidget);
-      expect(find.text('Completed'), findsOneWidget);
-      expect(find.text('Mark completed'), findsNothing);
-      expect(find.text('Cancel booking'), findsNothing);
+    expect(find.text('Marked completed.'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('Mark completed'), findsNothing);
+    expect(find.text('Cancel booking'), findsNothing);
 
-      // FR-11: the visit now shows in the customer's history.
-      await tester.tap(find.text('Nurul Izzah'));
-      await tester.pumpAndSettle();
-      expect(find.text('Acrylic Extensions'), findsOneWidget);
-
-      // FR-07: one pack of tips used.
-      await goTab(tester, 'Inventory');
-      expect(find.text('5 packs · reorder at 2'), findsOneWidget);
-    },
-  );
+    // FR-11: the visit shows in the customer's history.
+    await tester.tap(find.text('Nurul Izzah'));
+    await tester.pumpAndSettle();
+    expect(find.text('Acrylic Extensions'), findsWidgets);
+  });
 
   testWidgets('pending booking can be cancelled but not completed', (
     tester,

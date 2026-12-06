@@ -127,17 +127,6 @@ List<Appointment> seedAppointments([DateTime? now]) {
   const u = DepositStatus.unpaid, r = DepositStatus.received;
   // Deliberately out of time order, to exercise sorting.
   return [
-    // An older visit with a design photo, for UI-06 history.
-    Appointment(
-      appointmentId: 'apt-8',
-      customerId: 'cus-1',
-      serviceId: 'svc-5',
-      designId: 'des-1',
-      startAt: at(-14, 11),
-      endAt: at(-14, 11).add(const Duration(minutes: 150)),
-      status: AppointmentStatus.completed,
-      depositStatus: r,
-    ),
     a('apt-3', 'cus-3', 'svc-3', at(0, 16), 180, c, r),
     a('apt-1', 'cus-1', 'svc-1', at(0, 10), 120, c, r),
     a('apt-2', 'cus-2', 'svc-5', at(0, 13), 150, p, u),
@@ -161,47 +150,18 @@ List<Appointment> seedAppointments([DateTime? now]) {
       AppointmentStatus.cancelled,
       u,
     ),
-  ];
-}
-
-/// Sales for the seeded completed visits (apt-6, apt-8).
-List<Sale> seedSales([DateTime? now]) {
-  final today = todayMyt(now);
-  DateTime at(int dayOffset, int hour) =>
-      DateTime.utc(today.year, today.month, today.day + dayOffset, hour - 8);
-  return [
-    Sale(
-      saleId: 'sale-1',
-      appointmentId: 'apt-6',
-      serviceType: 'Gel',
-      amountRm: 70,
-      soldAt: at(-1, 12),
-    ),
-    Sale(
-      saleId: 'sale-2',
-      appointmentId: 'apt-8',
-      serviceType: 'Nail art',
-      amountRm: 90,
-      soldAt: at(-14, 13),
+    // Asked the bot to cancel; waiting for the owner (UI-03).
+    a(
+      'apt-8',
+      'cus-1',
+      'svc-2',
+      at(3, 11),
+      120,
+      AppointmentStatus.cancellationRequested,
+      r,
     ),
   ];
 }
-
-/// FR-07: each extension set uses one pack of tips.
-const seedUsage = [
-  ServiceItemUsage(serviceId: 'svc-3', itemId: 'inv-6', quantity: 1),
-  ServiceItemUsage(serviceId: 'svc-4', itemId: 'inv-6', quantity: 1),
-];
-
-/// No image files ship with the mock; the profile shows the title instead.
-const seedDesigns = [
-  Design(
-    designId: 'des-1',
-    serviceId: 'svc-5',
-    title: 'Sakura blossom',
-    imageUrl: '',
-  ),
-];
 
 List<InventoryItem> seedInventory() => const [
   InventoryItem(
@@ -247,3 +207,33 @@ List<InventoryItem> seedInventory() => const [
     reorderLevel: 2,
   ),
 ];
+
+/// Paid sales on fixed days of this MYT month and last, for UI-08. apt-6 is
+/// yesterday's completed booking; the rest stand in for older visits.
+List<Sale> seedSales([DateTime? now]) {
+  final month = mytMonthOf(now ?? DateTime.now());
+  // MYT 3 PM on [day] of the month [monthOffset] from this one, as UTC.
+  DateTime paid(int monthOffset, int day) =>
+      DateTime.utc(month.year, month.month + monthOffset, day, 15 - 8);
+  const tng = PaymentMethod.touchNGo, cash = PaymentMethod.cash;
+  var n = 0;
+  Sale s(String service, double amount, PaymentMethod m, DateTime at) => Sale(
+    saleId: 'sale-${++n}',
+    appointmentId: 'apt-old-$n',
+    serviceId: service,
+    amountRm: amount,
+    paymentMethod: m,
+    paidAt: at,
+  );
+  return [
+    s('svc-1', 60, tng, paid(0, 1)),
+    s('svc-3', 120, tng, paid(0, 1)),
+    s('svc-1', 60, cash, paid(0, 2)),
+    s('svc-5', 90, tng, paid(0, 3)),
+    s('svc-2', 70, cash, paid(0, 4)),
+    s('svc-4', 110, tng, paid(0, 4)),
+    s('svc-1', 60, tng, paid(0, 5)),
+    s('svc-3', 120, cash, paid(-1, 12)),
+    s('svc-1', 60, tng, paid(-1, 20)),
+  ];
+}

@@ -54,7 +54,7 @@ class MockAppointmentRepository implements AppointmentRepository {
     await _wait();
     return [
       for (final a in _items)
-        if (a.status == AppointmentStatus.pending) a,
+        if (a.status.needsOwner) a,
     ];
   }
 
@@ -64,7 +64,7 @@ class MockAppointmentRepository implements AppointmentRepository {
     return [
       for (final a in _items)
         if (a.customerId == customerId) a,
-    ];
+    ]..sort((a, b) => b.startAt.compareTo(a.startAt));
   }
 
   @override
@@ -85,23 +85,26 @@ class MockAppointmentRepository implements AppointmentRepository {
   @override
   Future<Appointment> changeStatus(
     String appointmentId,
-    AppointmentStatus next, {
-    DepositStatus? depositStatus,
-  }) async {
+    AppointmentStatus next,
+  ) async {
     await _wait();
     final i = _items.indexWhere((a) => a.appointmentId == appointmentId);
     if (i < 0) throw StateError('Appointment not found.');
-    return _items[i] = _items[i].moveTo(next, depositStatus: depositStatus);
+    return _items[i] = _items[i].moveTo(next);
   }
 }
 
 class MockCustomerRepository implements CustomerRepository {
+  MockCustomerRepository([List<Customer>? items])
+    : _items = List.of(items ?? seedCustomers);
+  final List<Customer> _items;
+
   @override
   Future<List<Customer>> byIds(Set<String> customerIds) async {
     if (customerIds.isEmpty) return const [];
     await _wait();
     return [
-      for (final c in seedCustomers)
+      for (final c in _items)
         if (customerIds.contains(c.customerId)) c,
     ];
   }
@@ -109,18 +112,34 @@ class MockCustomerRepository implements CustomerRepository {
   @override
   Future<List<Customer>> all() async {
     await _wait();
-    return List.of(seedCustomers);
+    return List.of(_items)..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  @override
+  Future<void> saveProfile(String customerId, CustomerProfile profile) async {
+    await _wait();
+    final i = _items.indexWhere((c) => c.customerId == customerId);
+    if (i < 0) throw StateError('Customer not found.');
+    final c = _items[i];
+    _items[i] = Customer(
+      customerId: c.customerId,
+      whatsappPhone: c.whatsappPhone,
+      name: c.name,
+      profile: profile,
+    );
   }
 }
 
-class MockDesignRepository implements DesignRepository {
+class MockSalesRepository implements SalesRepository {
+  MockSalesRepository([List<Sale>? items]) : _items = items ?? seedSales();
+  final List<Sale> _items;
+
   @override
-  Future<List<Design>> byIds(Set<String> designIds) async {
-    if (designIds.isEmpty) return const [];
+  Future<List<Sale>> forMonth(DateTime mytMonth) async {
     await _wait();
     return [
-      for (final d in seedDesigns)
-        if (designIds.contains(d.designId)) d,
+      for (final s in _items)
+        if (mytMonthOf(s.paidAt) == mytMonth) s,
     ];
   }
 }
@@ -172,55 +191,10 @@ class MockServiceRepository implements ServiceRepository {
   }
 }
 
-class MockSaleRepository implements SaleRepository {
-  MockSaleRepository([List<Sale>? items])
-    : _items = List.of(items ?? seedSales());
-  final List<Sale> _items;
-  var _nextId = 100;
-
-  @override
-  Future<List<Sale>> forMonth(DateTime mytMonth) async {
-    await _wait();
-    return [
-      for (final s in _items)
-        if (toMyt(s.soldAt) case final t
-            when t.year == mytMonth.year && t.month == mytMonth.month)
-          s,
-    ];
-  }
-
-  @override
-  Future<Sale> add(Sale sale) async {
-    await _wait();
-    final added = Sale(
-      saleId: sale.saleId.isEmpty ? 'sale-${_nextId++}' : sale.saleId,
-      appointmentId: sale.appointmentId,
-      serviceType: sale.serviceType,
-      amountRm: sale.amountRm,
-      soldAt: sale.soldAt,
-    );
-    _items.add(added);
-    return added;
-  }
-}
-
 class MockInventoryRepository implements InventoryRepository {
   MockInventoryRepository([List<InventoryItem>? items])
     : _items = List.of(items ?? seedInventory());
   final List<InventoryItem> _items;
-
-  @override
-  Future<void> deductUsage(String serviceId) async {
-    await _wait();
-    for (final u in seedUsage) {
-      if (u.serviceId != serviceId) continue;
-      final i = _items.indexWhere((x) => x.itemId == u.itemId);
-      if (i < 0) continue; // item deleted since; nothing to deduct
-      final left = _items[i].quantity - u.quantity;
-      _items[i] = _items[i].copyWith(quantity: left < 0 ? 0 : left);
-    }
-  }
-
   var _nextId = 100;
 
   @override
