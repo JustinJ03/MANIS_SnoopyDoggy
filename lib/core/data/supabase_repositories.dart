@@ -66,6 +66,16 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
   }
 
   @override
+  Future<List<Appointment>> forCustomer(String customerId) async {
+    final rows = await _client
+        .from(_table)
+        .select()
+        .eq('customer_id', customerId)
+        .order('start_at');
+    return [for (final r in rows) _fromJson(r)];
+  }
+
+  @override
   Future<bool> hasBookings(String serviceId) async {
     final rows = await _client
         .from(_table)
@@ -151,15 +161,26 @@ class SupabaseCustomerRepository implements CustomerRepository {
     if (customerIds.isEmpty) return const [];
     final rows = await _client
         .from(_table)
-        .select('customer_id, whatsapp_phone, name')
+        .select()
         .inFilter('customer_id', customerIds.toList());
-    return [
-      for (final r in rows)
-        Customer(
-          customerId: (r['customer_id'] ?? r['id']).toString(),
-          whatsappPhone: (r['whatsapp_phone'] ?? '').toString(),
-          name: (r['name'] ?? '').toString(),
-        ),
-    ];
+    return [for (final r in rows) _fromJson(r)];
   }
+
+  @override
+  Future<List<Customer>> all() async {
+    final rows = await _client.from(_table).select().order('name');
+    return [for (final r in rows) _fromJson(r)];
+  }
+
+  /// Profile columns are read when present so allergy badges (FR-11) show.
+  static Customer _fromJson(Map<String, dynamic> r) => Customer(
+    customerId: (r['customer_id'] ?? r['id']).toString(),
+    whatsappPhone: (r['whatsapp_phone'] ?? '').toString(),
+    name: (r['name'] ?? '').toString(),
+    profile: CustomerProfile(
+      allergyAlert: r['allergy_alert']?.toString(),
+      preferredNailShape: r['preferred_nail_shape']?.toString(),
+      treatmentNotes: r['treatment_notes']?.toString(),
+    ),
+  );
 }

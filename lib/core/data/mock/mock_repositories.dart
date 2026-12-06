@@ -58,6 +58,15 @@ class MockAppointmentRepository implements AppointmentRepository {
   }
 
   @override
+  Future<List<Appointment>> forCustomer(String customerId) async {
+    await _wait();
+    return [
+      for (final a in _items)
+        if (a.customerId == customerId) a,
+    ];
+  }
+
+  @override
   Future<bool> hasBookings(String serviceId) async {
     await _wait();
     return _items.any((a) => a.serviceId == serviceId);
@@ -84,6 +93,24 @@ class MockCustomerRepository implements CustomerRepository {
     return [
       for (final c in seedCustomers)
         if (customerIds.contains(c.customerId)) c,
+    ];
+  }
+
+  @override
+  Future<List<Customer>> all() async {
+    await _wait();
+    return List.of(seedCustomers);
+  }
+}
+
+class MockDesignRepository implements DesignRepository {
+  @override
+  Future<List<Design>> byIds(Set<String> designIds) async {
+    if (designIds.isEmpty) return const [];
+    await _wait();
+    return [
+      for (final d in seedDesigns)
+        if (designIds.contains(d.designId)) d,
     ];
   }
 }

@@ -34,6 +34,10 @@ abstract interface class AppointmentRepository {
   /// e.g. `GET /appointments?status=pending`.
   Future<List<Appointment>> pending();
 
+  /// One customer's appointments (UI-06 visit history),
+  /// e.g. `GET /appointments?customer_id=cus-1`.
+  Future<List<Appointment>> forCustomer(String customerId);
+
   /// Whether any appointment uses the service (BR-15).
   Future<bool> hasBookings(String serviceId);
 
@@ -50,6 +54,14 @@ abstract interface class CustomerRepository {
   /// Fetching by id (not caching the full list) also picks up customers the
   /// WhatsApp bot created since the last load.
   Future<List<Customer>> byIds(Set<String> customerIds);
+
+  /// Every customer, for UI-06 instant search (NFR-01). A one-owner salon has
+  /// hundreds of customers, so filtering on the device beats a query per key.
+  Future<List<Customer>> all();
+}
+
+abstract interface class DesignRepository {
+  Future<List<Design>> byIds(Set<String> designIds);
 }
 
 abstract interface class ServiceRepository {
@@ -88,6 +100,9 @@ final serviceRepositoryProvider = Provider<ServiceRepository>(
 );
 final inventoryRepositoryProvider = Provider<InventoryRepository>(
   (ref) => MockInventoryRepository(),
+);
+final designRepositoryProvider = Provider<DesignRepository>(
+  (ref) => MockDesignRepository(),
 );
 
 /// An appointment joined with its customer and service, for UI-02 and UI-03.
@@ -155,6 +170,34 @@ Future<List<Booking>> _bookings(
       ),
   ];
 }
+
+/// All customers by name (UI-06).
+final customersProvider = FutureProvider<List<Customer>>((ref) async {
+  final list = await ref.watch(customerRepositoryProvider).all();
+  return [...list]
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+});
+
+/// One customer's bookings, oldest first (UI-06 visit history).
+final customerBookingsProvider = FutureProvider.family<List<Booking>, String>(
+  (ref, customerId) => _bookings(
+    ref,
+    ref.watch(appointmentRepositoryProvider).forCustomer(customerId),
+  ),
+);
+
+/// Design photos from one customer's bookings (UI-06).
+final customerDesignsProvider = FutureProvider.family<List<Design>, String>((
+  ref,
+  customerId,
+) async {
+  final repo = ref.watch(designRepositoryProvider);
+  final bookings = await ref.watch(customerBookingsProvider(customerId).future);
+  return repo.byIds({
+    for (final b in bookings)
+      if (b.appointment.designId case final id?) id,
+  });
+});
 
 final servicesProvider = FutureProvider<List<Service>>(
   (ref) => ref.watch(serviceRepositoryProvider).all(),

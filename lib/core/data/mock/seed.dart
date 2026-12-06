@@ -126,6 +126,17 @@ List<Appointment> seedAppointments([DateTime? now]) {
   const u = DepositStatus.unpaid, r = DepositStatus.received;
   // Deliberately out of time order, to exercise sorting.
   return [
+    // An older visit with a design photo, for UI-06 history.
+    Appointment(
+      appointmentId: 'apt-8',
+      customerId: 'cus-1',
+      serviceId: 'svc-5',
+      designId: 'des-1',
+      startAt: at(-14, 11),
+      endAt: at(-14, 11).add(const Duration(minutes: 150)),
+      status: AppointmentStatus.completed,
+      depositStatus: r,
+    ),
     a('apt-3', 'cus-3', 'svc-3', at(0, 16), 180, c, r),
     a('apt-1', 'cus-1', 'svc-1', at(0, 10), 120, c, r),
     a('apt-2', 'cus-2', 'svc-5', at(0, 13), 150, p, u),
@@ -151,6 +162,16 @@ List<Appointment> seedAppointments([DateTime? now]) {
     ),
   ];
 }
+
+/// No image files ship with the mock; the profile shows the title instead.
+const seedDesigns = [
+  Design(
+    designId: 'des-1',
+    serviceId: 'svc-5',
+    title: 'Sakura blossom',
+    imageUrl: '',
+  ),
+];
 
 List<InventoryItem> seedInventory() => const [
   InventoryItem(
