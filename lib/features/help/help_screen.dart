@@ -18,14 +18,15 @@ const helpTopics = [
     [
       'Open Requests and check the deposit screenshot.',
       'Tap Confirm once the RM15 deposit has arrived, or Reject to free the slot.',
+      'Cancellation requests come first: Approve frees the slot, Keep booking '
+          'leaves it confirmed.',
     ],
   ),
   (
     'Finishing an appointment',
     [
       'Tap the booking on the Schedule to open its details.',
-      'Tap Mark completed. MANIS records the sale, uses up the stock the '
-          'service needs, and adds the visit to the customer history.',
+      'Tap Mark completed. The visit moves to the customer history.',
       'Use Cancel booking if the customer does not come.',
     ],
   ),
@@ -46,8 +47,8 @@ const helpTopics = [
   (
     'Sales and Excel export',
     [
-      'More > Sales shows revenue per month by service type.',
-      'Tap Export to share the month as an Excel file.',
+      'More > Sales and reports shows each month\'s sales by service.',
+      'Tap Export to Excel to copy the month as CSV, then paste it into Excel.',
     ],
   ),
   (
@@ -61,7 +62,7 @@ const helpTopics = [
     'No connection',
     [
       'Lists you already opened stay readable offline.',
-      'Changes made offline are kept and sent when you are back online.',
+      'Stock changes made offline are kept and sent when you are back online.',
     ],
   ),
 ];
