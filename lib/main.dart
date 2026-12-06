@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app.dart';
+import 'core/data/offline.dart';
 import 'core/data/repositories.dart';
 import 'core/data/shelf_api_client.dart';
 import 'core/data/supabase_repositories.dart';
@@ -17,6 +19,8 @@ const _apiUrl = String.fromEnvironment('API_URL');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Cached lists and queued stock edits survive restarts (NFR-SUS-03).
+  final prefs = await SharedPreferences.getInstance();
   const useSupabase = _supabaseUrl != '' && _supabaseKey != '';
   if (useSupabase) {
     await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseKey);
@@ -24,6 +28,7 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [
+        localStoreProvider.overrideWithValue(LocalStore(prefs)),
         if (useSupabase) ...[
           authRepositoryProvider.overrideWithValue(
             SupabaseAuthRepository(Supabase.instance.client.auth),

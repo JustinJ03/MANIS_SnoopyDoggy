@@ -37,18 +37,22 @@ class AdaptiveShell extends ConsumerWidget {
         shell.goBranch(i, initialLocation: i == shell.currentIndex);
 
     final online = ref.watch(onlineProvider);
+    // Watching keeps the queue alive so it syncs on reconnect from any tab.
+    final queued = ref.watch(pendingStockProvider.select((m) => m.length));
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, // full-width banner
       children: [
         if (!online)
           Material(
             color: ManisColors.of(context).warningSoft,
-            child: const SafeArea(
+            child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: EdgeInsets.all(ManisSpace.s3),
+                padding: const EdgeInsets.all(ManisSpace.s3),
                 child: Text(
-                  "You're offline. Changes are disabled until you reconnect.",
+                  "You're offline. Showing saved data; stock changes sync "
+                  'when you reconnect.'
+                  '${queued > 0 ? ' $queued waiting.' : ''}',
                 ),
               ),
             ),

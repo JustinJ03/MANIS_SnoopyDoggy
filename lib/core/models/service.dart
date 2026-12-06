@@ -20,6 +20,25 @@ class Service {
   final int durationMax;
   final bool isActive;
 
+  /// On-device cache format (NFR-SUS-03), not the API's.
+  Map<String, Object?> toJson() => {
+    'service_id': serviceId,
+    'name': name,
+    'service_type': serviceType,
+    'price_rm': priceRm,
+    'duration_max': durationMax,
+    'is_active': isActive,
+  };
+
+  factory Service.fromJson(Map<String, dynamic> j) => Service(
+    serviceId: j['service_id'] as String,
+    name: j['name'] as String,
+    serviceType: j['service_type'] as String,
+    priceRm: (j['price_rm'] as num).toDouble(),
+    durationMax: j['duration_max'] as int,
+    isActive: j['is_active'] as bool,
+  );
+
   Service copyWith({
     String? name,
     String? serviceType,

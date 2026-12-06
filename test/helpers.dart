@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_application_1/app/app.dart';
 import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
+import 'package:flutter_application_1/core/data/offline.dart';
 import 'package:flutter_application_1/core/data/repositories.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -15,6 +16,7 @@ Future<void> pumpApp(
   double textScale = 1,
   EdgeInsets viewPadding = EdgeInsets.zero,
   List<Override> overrides = const [],
+  Stream<bool> connectivity = const Stream.empty(),
 }) async {
   mockLatency = Duration.zero;
   tester.view.physicalSize = size;
@@ -32,6 +34,8 @@ Future<void> pumpApp(
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(signedIn: signedIn),
         ),
+        // No connectivity plugin in tests; stay online unless a test says so.
+        connectivityProvider.overrideWithValue(connectivity),
         ...overrides,
       ],
       child: const ManisApp(),
