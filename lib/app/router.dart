@@ -5,9 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/auth/login_screen.dart';
 import '../features/chatbot/chatbot_screen.dart';
+import '../features/customers/customer_detail_screen.dart';
+import '../features/customers/customers_screen.dart';
 import '../features/inventory/inventory_screen.dart';
 import '../features/more/more_screen.dart';
 import '../features/placeholders/placeholder_screen.dart';
+import '../features/reports/reports_screen.dart';
 import '../features/requests/requests_screen.dart';
 import '../features/schedule/schedule_screen.dart';
 import '../features/services/service_form_screen.dart';
@@ -45,10 +48,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           branch(page('/requests', const RequestsScreen())),
           branch(page('/inventory', const InventoryScreen())),
           branch(
-            page(
-              '/customers',
-              const PlaceholderScreen('Customers', tabRoot: true),
-            ),
+            page('/customers', const CustomersScreen(), [
+              GoRoute(
+                path: ':id',
+                builder: (_, s) =>
+                    CustomerDetailScreen(customerId: s.pathParameters['id']!),
+              ),
+            ]),
           ),
           branch(
             page('/more', const MoreScreen(), [
@@ -60,6 +66,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                       ServiceFormScreen(serviceId: s.pathParameters['id']),
                 ),
               ]),
+              page('reports', const ReportsScreen()),
               page('assistant', const ChatbotScreen()),
               page('help', const PlaceholderScreen('Help')),
             ]),

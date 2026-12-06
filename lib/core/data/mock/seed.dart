@@ -2,6 +2,7 @@ import '../../models/appointment.dart';
 import '../../models/customer.dart';
 import '../../models/enums.dart';
 import '../../models/inventory_item.dart';
+import '../../models/sale.dart';
 import '../../models/service.dart';
 import '../../utils/formatters.dart';
 
@@ -149,6 +150,16 @@ List<Appointment> seedAppointments([DateTime? now]) {
       AppointmentStatus.cancelled,
       u,
     ),
+    // Asked the bot to cancel; waiting for the owner (UI-03).
+    a(
+      'apt-8',
+      'cus-1',
+      'svc-2',
+      at(3, 11),
+      120,
+      AppointmentStatus.cancellationRequested,
+      r,
+    ),
   ];
 }
 
@@ -196,3 +207,33 @@ List<InventoryItem> seedInventory() => const [
     reorderLevel: 2,
   ),
 ];
+
+/// Paid sales on fixed days of this MYT month and last, for UI-08. apt-6 is
+/// yesterday's completed booking; the rest stand in for older visits.
+List<Sale> seedSales([DateTime? now]) {
+  final month = mytMonthOf(now ?? DateTime.now());
+  // MYT 3 PM on [day] of the month [monthOffset] from this one, as UTC.
+  DateTime paid(int monthOffset, int day) =>
+      DateTime.utc(month.year, month.month + monthOffset, day, 15 - 8);
+  const tng = PaymentMethod.touchNGo, cash = PaymentMethod.cash;
+  var n = 0;
+  Sale s(String service, double amount, PaymentMethod m, DateTime at) => Sale(
+    saleId: 'sale-${++n}',
+    appointmentId: 'apt-old-$n',
+    serviceId: service,
+    amountRm: amount,
+    paymentMethod: m,
+    paidAt: at,
+  );
+  return [
+    s('svc-1', 60, tng, paid(0, 1)),
+    s('svc-3', 120, tng, paid(0, 1)),
+    s('svc-1', 60, cash, paid(0, 2)),
+    s('svc-5', 90, tng, paid(0, 3)),
+    s('svc-2', 70, cash, paid(0, 4)),
+    s('svc-4', 110, tng, paid(0, 4)),
+    s('svc-1', 60, tng, paid(0, 5)),
+    s('svc-3', 120, cash, paid(-1, 12)),
+    s('svc-1', 60, tng, paid(-1, 20)),
+  ];
+}

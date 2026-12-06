@@ -85,6 +85,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     children: [
                       Text('MANIS', style: text.displayMedium),
                       Text('by.cashlyn · owner sign-in', style: text.bodySmall),
+                      if (ref.watch(usingMockDataProvider)) ...[
+                        const SizedBox(height: ManisSpace.s4),
+                        Material(
+                          color: ManisColors.of(context).warningSoft,
+                          borderRadius: BorderRadius.circular(8),
+                          child: const Padding(
+                            padding: EdgeInsets.all(ManisSpace.s3),
+                            child: Text(
+                              'Demo data: not connected to Supabase, so '
+                              "changes won't be saved. Run with "
+                              '--dart-define-from-file=env.json.',
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: ManisSpace.s8),
                       TextFormField(
                         controller: _email,

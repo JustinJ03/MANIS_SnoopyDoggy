@@ -30,6 +30,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Gel Manicure'));
       await tester.pumpAndSettle();
+      await tab('More');
+      await tester.tap(find.text('Sales and reports'));
+      await tester.pumpAndSettle();
+      await tab('Customers');
+      await tester.tap(find.text('Aina Sofea'));
+      await tester.pumpAndSettle();
       await tab('Schedule');
     });
   }

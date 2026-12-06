@@ -12,8 +12,19 @@ import 'confirm_dialog.dart';
 
 String formatErrorMessage(Object error, String connectionFallback) {
   if (error is ParallelWaitError) {
-    final inner = error.errors.toString();
-    return inner;
+    // `.wait` on a record reports a record of per-future errors (null where
+    // that future succeeded); show the first real one.
+    final first = switch (error.errors) {
+      (final Object a, _) || (_, final Object a) => a,
+      (final Object a, _, _) ||
+      (_, final Object a, _) ||
+      (_, _, final Object a) => a,
+      final List<Object?> list => list.nonNulls.firstOrNull,
+      _ => null,
+    };
+    return first == null
+        ? connectionFallback
+        : formatErrorMessage(first, connectionFallback);
   }
   if (error is SocketException ||
       error is http.ClientException ||

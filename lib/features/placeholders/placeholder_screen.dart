@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/large_title_page.dart';
 
-/// Stub for screens outside M2 (UI-04 details, Customers, Help).
+/// Stub for screens outside M2 (UI-04 details, Help).
 /// [tabRoot] screens get the large title like the other tabs.
 class PlaceholderScreen extends StatelessWidget {
   const PlaceholderScreen(this.title, {super.key, this.tabRoot = false});

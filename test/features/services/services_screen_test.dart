@@ -1,3 +1,6 @@
+import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
+import 'package:flutter_application_1/core/data/repositories.dart';
+import 'package:flutter_application_1/core/models/service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -132,5 +135,36 @@ void main() {
       tester.getTopLeft(find.text('Gel Manicure')).dy,
       greaterThan(tester.getTopLeft(find.text('Nail art')).dy),
     );
+  });
+
+  testWidgets('pull to refresh shows services added in the database', (
+    tester,
+  ) async {
+    final repo = MockServiceRepository(MockAppointmentRepository(), []);
+    await pumpApp(
+      tester,
+      overrides: [serviceRepositoryProvider.overrideWithValue(repo)],
+    );
+    await goTab(tester, 'More');
+    await tester.tap(find.text('Services'));
+    await tester.pumpAndSettle();
+    expect(find.text('No services yet'), findsOneWidget);
+
+    // Added elsewhere (Supabase dashboard, another device).
+    await repo.save(
+      const Service(
+        serviceId: '',
+        name: 'Cat Eye Gel',
+        serviceType: 'Nail art',
+        priceRm: 85,
+        durationMax: 150,
+      ),
+    );
+    await tester.drag(find.text('No services yet'), const Offset(0, 300));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Cat Eye Gel'), findsOneWidget);
+    expect(find.text('RM 85.00 · 150 min'), findsOneWidget);
   });
 }

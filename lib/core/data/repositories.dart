@@ -4,6 +4,7 @@ import '../models/appointment.dart';
 import '../models/customer.dart';
 import '../models/enums.dart';
 import '../models/inventory_item.dart';
+import '../models/sale.dart';
 import '../models/service.dart';
 import '../utils/formatters.dart';
 import 'mock/mock_repositories.dart';
@@ -30,9 +31,12 @@ abstract interface class AppointmentRepository {
   /// e.g. `GET /appointments?date=2026-11-19`.
   Future<List<Appointment>> forDay(DateTime mytDay);
 
-  /// Pending requests (UI-03 and the tab badge),
-  /// e.g. `GET /appointments?status=pending`.
+  /// Everything waiting for the owner (UI-03 and the tab badge): new booking
+  /// requests (Pending) and customers' cancellation requests.
   Future<List<Appointment>> pending();
+
+  /// One customer's appointments, newest first (UI-06).
+  Future<List<Appointment>> forCustomer(String customerId);
 
   /// Whether any appointment uses the service (BR-15).
   Future<bool> hasBookings(String serviceId);
@@ -40,9 +44,8 @@ abstract interface class AppointmentRepository {
   /// Applies BR-07 via [Appointment.moveTo]; throws [StateError] if not allowed.
   Future<Appointment> changeStatus(
     String appointmentId,
-    AppointmentStatus next, {
-    DepositStatus? depositStatus,
-  });
+    AppointmentStatus next,
+  );
 }
 
 abstract interface class CustomerRepository {
@@ -50,6 +53,17 @@ abstract interface class CustomerRepository {
   /// Fetching by id (not caching the full list) also picks up customers the
   /// WhatsApp bot created since the last load.
   Future<List<Customer>> byIds(Set<String> customerIds);
+
+  /// Every customer with their profile, by name (UI-06 list).
+  Future<List<Customer>> all();
+
+  /// Creates or replaces the customer's `customer_profiles` row.
+  Future<void> saveProfile(String customerId, CustomerProfile profile);
+}
+
+abstract interface class SalesRepository {
+  /// Sales paid in one Malaysia-time month (UI-08). [mytMonth] is the 1st.
+  Future<List<Sale>> forMonth(DateTime mytMonth);
 }
 
 abstract interface class ServiceRepository {
@@ -72,6 +86,10 @@ abstract interface class InventoryRepository {
   Future<InventoryItem> save(InventoryItem item);
 }
 
+/// True unless main.dart connected Supabase. In mock mode nothing is saved
+/// beyond this app session, so the login screen says so.
+final usingMockDataProvider = Provider<bool>((ref) => true);
+
 // shortcut: mock repositories with seeded by.cashlyn data; override with API
 // repositories once backend #7 is ready.
 final authRepositoryProvider = Provider<AuthRepository>(
@@ -89,6 +107,9 @@ final serviceRepositoryProvider = Provider<ServiceRepository>(
 final inventoryRepositoryProvider = Provider<InventoryRepository>(
   (ref) => MockInventoryRepository(),
 );
+final salesRepositoryProvider = Provider<SalesRepository>(
+  (ref) => MockSalesRepository(),
+);
 
 /// An appointment joined with its customer and service, for UI-02 and UI-03.
 class Booking {
@@ -104,7 +125,7 @@ final dayBookingsProvider = FutureProvider.family<List<Booking>, DateTime>(
       _bookings(ref, ref.watch(appointmentRepositoryProvider).forDay(mytDay)),
 );
 
-/// Pending requests in startAt order (UI-03, tab badge).
+/// Booking and cancellation requests in startAt order (UI-03, tab badge).
 final pendingBookingsProvider = FutureProvider<List<Booking>>(
   (ref) => _bookings(ref, ref.watch(appointmentRepositoryProvider).pending()),
 );
@@ -124,7 +145,7 @@ Future<List<Booking>> _bookings(
   final servicesFuture = ref.watch(servicesProvider.future);
   final appointments = await query;
   final (customers, services) = await (
-    customerRepo.byIds({for (final a in appointments) a.customerId}),
+    customerRepo.byIds({for (final a in appointments) ?a.customerId}),
     servicesFuture,
   ).wait;
   final c = {for (final x in customers) x.customerId: x};
@@ -139,7 +160,7 @@ Future<List<Booking>> _bookings(
         a,
         c[a.customerId] ??
             Customer(
-              customerId: a.customerId,
+              customerId: a.customerId ?? '',
               whatsappPhone: '',
               name: 'Unknown customer',
             ),
@@ -155,6 +176,51 @@ Future<List<Booking>> _bookings(
       ),
   ];
 }
+
+final customersProvider = FutureProvider<List<Customer>>(
+  (ref) => ref.watch(customerRepositoryProvider).all(),
+);
+
+/// One customer by id (UI-06), fetched fresh so bot edits show up.
+final customerProvider = FutureProvider.family<Customer?, String>((
+  ref,
+  customerId,
+) async {
+  final found = await ref.watch(customerRepositoryProvider).byIds({customerId});
+  return found.firstOrNull;
+});
+
+/// One customer's appointments with their services, newest first (UI-06).
+final customerHistoryProvider = FutureProvider.family<List<Booking>, String>(
+  (ref, customerId) async => (await _bookings(
+    ref,
+    ref.watch(appointmentRepositoryProvider).forCustomer(customerId),
+  )).reversed.toList(),
+);
+
+/// After editing a profile: the list, the detail and schedule cards (which
+/// show the allergy alert) all re-read it.
+void invalidateCustomer(WidgetRef ref, String customerId) => ref
+  ..invalidate(customersProvider)
+  ..invalidate(customerProvider(customerId))
+  ..invalidate(dayBookingsProvider);
+
+/// Sales for one MYT month (UI-08). Key: `mytMonthOf(...)`.
+final monthSalesProvider = FutureProvider.family<List<Sale>, DateTime>(
+  (ref, month) => ref.watch(salesRepositoryProvider).forMonth(month),
+);
+
+/// Drops every cached list, e.g. on sign-in/out: rows hidden by RLS for one
+/// session must not linger into the next.
+void invalidateAllData(Ref ref) => ref
+  ..invalidate(servicesProvider)
+  ..invalidate(customersProvider)
+  ..invalidate(customerProvider)
+  ..invalidate(customerHistoryProvider)
+  ..invalidate(dayBookingsProvider)
+  ..invalidate(pendingBookingsProvider)
+  ..invalidate(inventoryProvider)
+  ..invalidate(monthSalesProvider);
 
 final servicesProvider = FutureProvider<List<Service>>(
   (ref) => ref.watch(serviceRepositoryProvider).all(),
