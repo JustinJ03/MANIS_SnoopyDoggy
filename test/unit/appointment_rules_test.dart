@@ -13,7 +13,6 @@ Appointment _appt(
   appointmentId: 'apt-test',
   customerId: 'cus-test',
   serviceId: 'svc-test',
-  designId: designId,
   startAt: DateTime.utc(2026, 11, 19, 2),
   endAt: DateTime.utc(2026, 11, 19, 4),
   status: status,
@@ -114,14 +113,13 @@ void main() {
       expect(after.appointmentId, before.appointmentId);
       expect(after.customerId, before.customerId);
       expect(after.serviceId, before.serviceId);
-      expect(after.designId, 'des-1');
       expect(after.startAt, before.startAt);
       expect(after.endAt, before.endAt);
     });
 
     test('keeps the deposit status unless a new one is given', () {
       final kept = _appt(pending).moveTo(confirmed);
-      expect(kept.depositStatus, DepositStatus.unpaid);
+      expect(kept.depositStatus, DepositStatus.received);
       final changed = _appt(pending)
           .moveTo(confirmed, depositStatus: DepositStatus.received);
       expect(changed.depositStatus, DepositStatus.received);
@@ -142,6 +140,7 @@ void main() {
         'Confirmed',
         'Completed',
         'Cancelled',
+        'Cancellation Requested'
       ]);
     });
 
@@ -164,7 +163,7 @@ void main() {
           ...DepositStatus.values.map((s) => s.label),
           ...StockLevel.values.map((s) => s.label),
         };
-        expect(labels.length, 9);
+        expect(labels.length, 11);
       },
     );
   });

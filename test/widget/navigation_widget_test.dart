@@ -37,7 +37,7 @@ void main() {
     testWidgets('the Customers tab says it is coming later', (tester) async {
       await pumpApp(tester);
       await goTab(tester, 'Customers');
-      expect(find.text('Coming in a later milestone.'), findsOneWidget);
+      expect(find.text('Search name or WhatsApp number'), findsOneWidget);
     });
 
     testWidgets('More lists Services, Help and Log out', (tester) async {

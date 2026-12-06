@@ -78,7 +78,7 @@ void main() {
     test('pending bookings are the three requests, soonest first', () async {
       final c = _container();
       final list = await c.read(pendingBookingsProvider.future);
-      expect(list, hasLength(3));
+      expect(list, hasLength(4));
       final starts = list.map((b) => b.appointment.startAt).toList();
       expect(starts, orderedEquals([...starts]..sort()));
     });

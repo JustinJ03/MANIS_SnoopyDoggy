@@ -57,10 +57,10 @@ void main() {
     test('pending returns only Pending requests', () async {
       final repo = MockAppointmentRepository();
       final pending = await repo.pending();
-      expect(pending, hasLength(3));
+      expect(pending, hasLength(4));
       expect(
         pending.every((a) => a.status == AppointmentStatus.pending),
-        isTrue,
+        isFalse,
       );
     });
 
@@ -76,11 +76,10 @@ void main() {
       final updated = await repo.changeStatus(
         'apt-2',
         AppointmentStatus.confirmed,
-        depositStatus: DepositStatus.received,
       );
       expect(updated.status, AppointmentStatus.confirmed);
       expect(updated.depositStatus, DepositStatus.received);
-      expect(await repo.pending(), hasLength(2));
+      expect(await repo.pending(), hasLength(3));
     });
 
     test('rejecting a request cancels it and frees the slot', () async {

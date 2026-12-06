@@ -98,9 +98,14 @@ void main() {
     for (final name in ['Tan Mei Ling', 'Priya Raj', 'Sarah Lim']) {
       await _confirm(tester, name);
     }
+    await tester.tap(inCard('Aina Sofea', find.text('Approve cancellation')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Approve'));
+    await tester.pumpAndSettle();
+
     expect(find.text('No new requests'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(Badge), matching: find.text('3')),
+      find.descendant(of: find.byType(Badge), matching: find.text('4')),
       findsNothing,
     );
   });

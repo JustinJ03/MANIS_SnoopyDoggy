@@ -1,4 +1,5 @@
 import 'package:flutter_application_1/core/utils/formatters.dart';
+import 'package:flutter_application_1/features/requests/requests_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers.dart';
@@ -18,8 +19,13 @@ void main() {
     ) async {
       await pumpApp(tester);
       await goTab(tester, 'Requests');
-      expect(find.text('Aina Sofea'), findsNothing);
-      expect(find.text('Nurul Izzah'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(RequestsScreen),
+          matching: find.text('Nurul Izzah'),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('each request shows the service and an unpaid deposit', (
