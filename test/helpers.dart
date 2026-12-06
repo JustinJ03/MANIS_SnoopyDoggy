@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_application_1/app/app.dart';
 import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
 import 'package:flutter_application_1/core/data/offline.dart';
+import 'package:flutter_application_1/features/chatbot/chatbot_client.dart';
 import 'package:flutter_application_1/core/data/repositories.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -69,3 +70,39 @@ Finder cardOf(String text) =>
 
 Finder inCard(String cardText, Finder matching) =>
     find.descendant(of: cardOf(cardText), matching: matching);
+
+/// 120 stored messages; returns only the newest [limit] like the API.
+class FakeBotAdmin implements BotAdminRepository {
+  final limits = <int>[];
+
+  @override
+  Future<List<ChatMessageLog>> fetchLogs({int limit = logPageSize}) async {
+    limits.add(limit);
+    return [
+      for (var i = 0; i < limit && i < 120; i++)
+        ChatMessageLog(
+          messageId: 'm$i',
+          customerId: 'cus-1',
+          sender: i.isEven ? MessageSender.customer : MessageSender.bot,
+          content: 'Message $i',
+          createdAt: DateTime.utc(2026, 12, 6).subtract(Duration(minutes: i)),
+        ),
+    ];
+  }
+
+  @override
+  Future<List<FaqEntry>> fetchFaqs() async => const [];
+
+  @override
+  Future<void> setMessageFeedback(String id, ReplyVerdict f) async {}
+
+  @override
+  Future<FaqEntry> saveFaq({
+    String? id,
+    required String question,
+    required String answer,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> deleteFaq(String id) async {}
+}

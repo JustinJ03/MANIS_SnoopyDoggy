@@ -70,6 +70,13 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
               if (n == 0) {
                 return CupertinoSearchTextField(
                   placeholder: 'Search name or phone',
+                  // 48 dp touch target (NFR-03); the stock field is 36 dp.
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    5.5,
+                    17,
+                    5.5,
+                    17,
+                  ),
                   onChanged: (v) => setState(() => _query = v),
                 );
               }

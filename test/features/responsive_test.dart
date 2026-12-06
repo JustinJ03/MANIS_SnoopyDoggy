@@ -1,5 +1,7 @@
-﻿import 'package:flutter_application_1/core/widgets/readable.dart';
+import 'package:flutter_application_1/core/widgets/readable.dart';
+import 'package:flutter_application_1/features/chatbot/chatbot_client.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers.dart';
@@ -11,7 +13,14 @@ void main() {
     testWidgets('every M2 screen fits at ${size.width.toInt()} dp, 2× text', (
       tester,
     ) async {
-      await pumpApp(tester, size: size, textScale: 2);
+      await pumpApp(
+        tester,
+        size: size,
+        textScale: 2,
+        overrides: [
+          botAdminRepositoryProvider.overrideWithValue(FakeBotAdmin()),
+        ],
+      );
       final rail = size.width >= 600;
       Future<void> tab(String label) async {
         await tester.tap(
@@ -26,10 +35,21 @@ void main() {
       for (final label in ['Requests', 'Inventory', 'Customers', 'More']) {
         await tab(label);
       }
-      await tester.tap(find.text('Services'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Gel Manicure'));
-      await tester.pumpAndSettle();
+      // NFR-03: every pushed screen reflows at 200 % system text too. Opened
+      // by route: big text pushes rows below the fold, and this checks
+      // layout, not navigation.
+      for (final path in [
+        '/appointments/apt-1', // UI-04
+        '/customers/cus-1', // UI-06
+        '/more/sales', // UI-08
+        '/more/assistant', // UI-09
+        '/more/help', // UI-10
+        '/more/services',
+        '/more/services/svc-1',
+      ]) {
+        GoRouter.of(tester.element(find.byType(Scaffold).first)).go(path);
+        await tester.pumpAndSettle();
+      }
       await tab('Schedule');
     });
   }

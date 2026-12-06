@@ -432,19 +432,19 @@ class _LogsTab extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              // Wrap, not Row: reflows at 200 % text (NFR-03).
+                              Wrap(
+                                spacing: ManisSpace.s2,
+                                runSpacing: ManisSpace.s1,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Chip(
                                     label: Text(isBot ? 'Bot' : 'Customer'),
                                     visualDensity: VisualDensity.compact,
                                   ),
-                                  const SizedBox(width: ManisSpace.s2),
-                                  Expanded(
-                                    child: Text(
-                                      _customerLabel(log),
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall,
-                                    ),
+                                  Text(
+                                    _customerLabel(log),
+                                    style: theme.textTheme.bodySmall,
                                   ),
                                   Text(
                                     _formatTime(log.createdAt),
@@ -461,8 +461,9 @@ class _LogsTab extends StatelessWidget {
                               ),
                               if (isBot) ...[
                                 const SizedBox(height: ManisSpace.s3),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
+                                Wrap(
+                                  alignment: WrapAlignment.end,
+                                  runSpacing: ManisSpace.s2,
                                   children: [
                                     OutlinedButton.icon(
                                       onPressed: () =>

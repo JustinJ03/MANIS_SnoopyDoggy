@@ -126,9 +126,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     groupValue: _lowOnly,
                     onValueChanged: (v) =>
                         setState(() => _lowOnly = v ?? false),
+                    // Padding lifts each segment to the 48 dp touch target
+                    // (WCAG 2.5.8 / NFR-03); the stock control is 28 dp.
                     children: const {
-                      false: Text('All'),
-                      true: Text('Low stock'),
+                      false: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 15),
+                        child: Text('All'),
+                      ),
+                      true: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 15),
+                        child: Text('Low stock'),
+                      ),
                     },
                   ),
                 );
