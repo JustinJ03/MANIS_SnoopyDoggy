@@ -17,9 +17,18 @@ Appointment appt(AppointmentStatus s) => Appointment(
 void main() {
   const p = AppointmentStatus.pending, c = AppointmentStatus.confirmed;
   const done = AppointmentStatus.completed, x = AppointmentStatus.cancelled;
+  const cr = AppointmentStatus.cancellationRequested;
 
   test('BR-07: only the allowed status changes', () {
-    final allowed = {(p, c), (p, x), (c, done), (c, x)};
+    final allowed = {
+      (p, c),
+      (p, x),
+      (c, done),
+      (c, x),
+      (c, cr),
+      (cr, x),
+      (cr, c),
+    };
     for (final from in AppointmentStatus.values) {
       for (final to in AppointmentStatus.values) {
         expect(
@@ -62,5 +71,38 @@ void main() {
         .where((a) => isSameMytDay(a.startAt, todayMyt(now)));
     expect(today.length, 3);
     expect(today.every((a) => a.startAt.isUtc), isTrue);
+  });
+
+  test('confirming marks the deposit received by default', () {
+    expect(
+      appt(AppointmentStatus.pending)
+          .moveTo(AppointmentStatus.confirmed)
+          .depositStatus,
+      DepositStatus.received,
+    );
+  });
+
+  test('appointment_status values parse case-insensitively', () {
+    expect(AppointmentStatus.parse('Confirmed'), AppointmentStatus.confirmed);
+    expect(AppointmentStatus.parse('completed'), AppointmentStatus.completed);
+    expect(AppointmentStatus.parse('Cancelled'), AppointmentStatus.cancelled);
+    expect(AppointmentStatus.parse(null), AppointmentStatus.pending);
+    for (final raw in [
+      'Cancellation Requested',
+      'cancel_requested',
+      'Pending Cancellation',
+    ]) {
+      expect(AppointmentStatus.parse(raw), cr, reason: raw);
+    }
+  });
+
+  test('deposit status derives from deposit_proofs.status', () {
+    expect(DepositStatus.fromProofStatus(null), DepositStatus.unpaid);
+    expect(DepositStatus.fromProofStatus('rejected'), DepositStatus.unpaid);
+    expect(
+      DepositStatus.fromProofStatus('pending'),
+      DepositStatus.proofUploaded,
+    );
+    expect(DepositStatus.fromProofStatus('Approved'), DepositStatus.received);
   });
 }

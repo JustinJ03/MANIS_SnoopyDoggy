@@ -25,6 +25,7 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         if (useSupabase) ...[
+          usingMockDataProvider.overrideWithValue(false),
           authRepositoryProvider.overrideWithValue(
             SupabaseAuthRepository(Supabase.instance.client.auth),
           ),
@@ -33,6 +34,12 @@ Future<void> main() async {
           ),
           customerRepositoryProvider.overrideWithValue(
             SupabaseCustomerRepository(Supabase.instance.client),
+          ),
+          inventoryRepositoryProvider.overrideWithValue(
+            SupabaseInventoryRepository(Supabase.instance.client),
+          ),
+          salesRepositoryProvider.overrideWithValue(
+            SupabaseSalesRepository(Supabase.instance.client),
           ),
           appointmentsRealtimeProvider.overrideWith(
             (ref) => ref.watch(
@@ -43,7 +50,14 @@ Future<void> main() async {
             SupabaseBotAdminRepository(Supabase.instance.client),
           ),
         ],
-        if (_apiUrl != '')
+        // Supabase first: it is the owner app's source of truth and supports
+        // edits. The Shelf server is read-only for services, and when it isn't
+        // running every screen that joins bookings to services would fail.
+        if (useSupabase)
+          serviceRepositoryProvider.overrideWithValue(
+            SupabaseServiceRepository(Supabase.instance.client),
+          )
+        else if (_apiUrl != '')
           serviceRepositoryProvider.overrideWithValue(
             ShelfServiceRepository(ShelfApiClient(baseUrl: _apiUrl)),
           ),
