@@ -140,7 +140,7 @@ void main() {
         'Confirmed',
         'Completed',
         'Cancelled',
-        'Cancellation Requested'
+        'Cancellation Requested',
       ]);
     });
 
