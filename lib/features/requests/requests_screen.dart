@@ -42,16 +42,10 @@ class RequestsScreen extends ConsumerWidget {
                         ),
                       ],
                     )
-                  : ListView.separated(
+                  : ListView(
                       padding: insets,
                       physics: const AlwaysScrollableScrollPhysics(),
-                      itemCount: pending.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: ManisSpace.s3),
-                      itemBuilder: (_, i) => _RequestCard(
-                        pending[i],
-                        key: ValueKey(pending[i].appointment.appointmentId),
-                      ),
+                      children: _sections(context, pending),
                     ),
             ),
           );
@@ -59,6 +53,38 @@ class RequestsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Cancellation requests first: they free (or keep) a slot that is already
+/// booked, so they are the more time-sensitive decision.
+List<Widget> _sections(BuildContext context, List<Booking> requests) {
+  final cancellations = [
+    for (final b in requests)
+      if (b.appointment.status == AppointmentStatus.cancellationRequested) b,
+  ];
+  final bookings = [
+    for (final b in requests)
+      if (b.appointment.status != AppointmentStatus.cancellationRequested) b,
+  ];
+  final style = Theme.of(context).textTheme.titleMedium;
+  Iterable<Widget> section(String title, List<Booking> items) sync* {
+    if (items.isEmpty) return;
+    yield Padding(
+      padding: const EdgeInsets.only(top: ManisSpace.s2, bottom: ManisSpace.s2),
+      child: Semantics(header: true, child: Text(title, style: style)),
+    );
+    for (final b in items) {
+      yield Padding(
+        padding: const EdgeInsets.only(bottom: ManisSpace.s3),
+        child: _RequestCard(b, key: ValueKey(b.appointment.appointmentId)),
+      );
+    }
+  }
+
+  return [
+    ...section('Cancellation requests', cancellations),
+    ...section('Booking requests', bookings),
+  ];
 }
 
 class _RequestCard extends ConsumerStatefulWidget {
@@ -72,19 +98,55 @@ class _RequestCard extends ConsumerStatefulWidget {
 class _RequestCardState extends ConsumerState<_RequestCard> {
   var _saving = false;
 
+  bool get _isCancellation =>
+      widget.booking.appointment.status ==
+      AppointmentStatus.cancellationRequested;
+
   Future<void> _decide({required bool accept}) async {
     final b = widget.booking;
     final a = b.appointment;
     final slot =
         '${formatDate(toMyt(a.startAt))}, ${formatTimeRange(a.startAt, a.endAt)}';
+    final name = b.customer.name;
+    // accept: confirm a booking request, or approve a cancellation request.
+    final (title, message, label, next, done) = _isCancellation
+        ? accept
+              ? (
+                  'Approve cancellation?',
+                  "Cancel $name's booking for $slot. The slot will be freed.",
+                  'Approve',
+                  AppointmentStatus.cancelled,
+                  "Cancelled $name's booking. Slot freed.",
+                )
+              : (
+                  'Keep booking?',
+                  "Decline $name's cancellation. The booking for $slot stays confirmed.",
+                  'Keep',
+                  AppointmentStatus.confirmed,
+                  "Kept $name's booking. Still confirmed.",
+                )
+        : accept
+        ? (
+            'Confirm deposit?',
+            'Mark the RM15 deposit from $name as received and book $slot.',
+            'Confirm',
+            AppointmentStatus.confirmed,
+            'Confirmed $name. Deposit received.',
+          )
+        : (
+            'Reject request?',
+            "Cancel $name's request for $slot. The slot will be freed.",
+            'Reject',
+            AppointmentStatus.cancelled,
+            "Rejected $name's request. Slot freed.",
+          );
     final ok = await confirmAction(
       context,
-      title: accept ? 'Confirm deposit?' : 'Reject request?',
-      message: accept
-          ? 'Mark the RM15 deposit from ${b.customer.name} as received and book $slot.'
-          : "Cancel ${b.customer.name}'s request for $slot. The slot will be freed.",
-      confirmLabel: accept ? 'Confirm' : 'Reject',
-      destructive: !accept,
+      title: title,
+      message: message,
+      confirmLabel: label,
+      // Freeing the slot is the destructive choice either way.
+      destructive: next == AppointmentStatus.cancelled,
     );
     if (!ok || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -92,18 +154,9 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
     try {
       await ref
           .read(appointmentRepositoryProvider)
-          .changeStatus(
-            a.appointmentId,
-            accept ? AppointmentStatus.confirmed : AppointmentStatus.cancelled,
-            depositStatus: accept ? DepositStatus.received : null,
-          );
+          .changeStatus(a.appointmentId, next);
       invalidateBookings(ref, a);
-      showSnack(
-        messenger,
-        accept
-            ? 'Confirmed ${b.customer.name}. Deposit received.'
-            : "Rejected ${b.customer.name}'s request. Slot freed.",
-      );
+      showSnack(messenger, done);
     } on StateError {
       // BR-07 refused: the request was already confirmed, cancelled or
       // removed elsewhere (bot, another device). Retrying can't help.
@@ -143,7 +196,10 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
             Text(formatDate(toMyt(a.startAt)), style: text.bodyMedium),
             Text(formatTimeRange(a.startAt, a.endAt), style: text.bodyMedium),
             const SizedBox(height: ManisSpace.s2),
-            StatusLabel.deposit(a.depositStatus),
+            if (_isCancellation)
+              StatusLabel.appointment(a.status)
+            else
+              StatusLabel.deposit(a.depositStatus),
             const SizedBox(height: ManisSpace.s3),
             Wrap(
               spacing: ManisSpace.s2,
@@ -152,11 +208,15 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
               children: [
                 FilledButton(
                   onPressed: enabled ? () => _decide(accept: true) : null,
-                  child: const Text('Confirm RM15 deposit'),
+                  child: Text(
+                    _isCancellation
+                        ? 'Approve cancellation'
+                        : 'Confirm RM15 deposit',
+                  ),
                 ),
                 OutlinedButton(
                   onPressed: enabled ? () => _decide(accept: false) : null,
-                  child: const Text('Reject'),
+                  child: Text(_isCancellation ? 'Keep booking' : 'Reject'),
                 ),
                 // Greyed buttons alone don't say why; show the save in flight.
                 if (_saving)

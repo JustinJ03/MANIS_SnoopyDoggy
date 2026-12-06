@@ -55,4 +55,29 @@ const _months = [
 String formatDate(DateTime mytDay) =>
     '${_days[mytDay.weekday - 1]}, ${mytDay.day} ${_months[mytDay.month - 1]} ${mytDay.year}';
 
+const _monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// "November 2026".
+String formatMonth(DateTime month) =>
+    '${_monthNames[month.month - 1]} ${month.year}';
+
+/// The first day of [utc]'s MYT month (UTC midnight), as a report key.
+DateTime mytMonthOf(DateTime utc) {
+  final d = toMyt(utc);
+  return DateTime.utc(d.year, d.month);
+}
+
 String formatRm(num amount) => 'RM ${amount.toStringAsFixed(2)}';

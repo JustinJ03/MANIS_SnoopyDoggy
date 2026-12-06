@@ -11,8 +11,6 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
-/.gemini/
-/.claude
 
 # IntelliJ related
 *.iml

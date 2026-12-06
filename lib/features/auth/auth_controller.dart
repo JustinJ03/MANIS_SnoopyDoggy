@@ -10,11 +10,13 @@ class AuthController extends Notifier<bool> {
   /// Throws [AuthFailure].
   Future<void> signIn(String email, String password) async {
     await ref.read(authRepositoryProvider).signIn(email, password);
+    invalidateAllData(ref);
     state = true;
   }
 
   Future<void> signOut() async {
     await ref.read(authRepositoryProvider).signOut();
+    invalidateAllData(ref);
     state = false;
   }
 }

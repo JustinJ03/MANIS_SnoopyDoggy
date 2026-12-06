@@ -36,13 +36,21 @@ class Service {
   );
 }
 
+/// A row of `public.designs`: a portfolio photo for a service.
 class Design {
   const Design({
     required this.designId,
     required this.serviceId,
-    required this.title,
+    required this.gelPolishUsed,
+    required this.colourCode,
+    this.addOn,
     required this.imageUrl,
+    required this.cloudinaryPublicId,
+    this.isPublic = true,
   });
 
-  final String designId, serviceId, title, imageUrl;
+  final String designId, serviceId, gelPolishUsed, colourCode;
+  final String? addOn;
+  final String imageUrl, cloudinaryPublicId;
+  final bool isPublic;
 }

@@ -230,3 +230,115 @@ class TimeSlot {
     return '$hh:$mm';
   }
 }
+
+/// Matches `notifications_type_check` ('reminder' | 'low_stock').
+enum NotificationType {
+  reminder('reminder'),
+  lowStock('low_stock');
+
+  const NotificationType(this.dbValue);
+  final String dbValue;
+}
+
+/// Matches `notifications_channel_check` ('WhatsApp' | 'push' | 'email').
+enum NotificationChannel {
+  whatsapp('WhatsApp'),
+  push('push'),
+  email('email');
+
+  const NotificationChannel(this.dbValue);
+  final String dbValue;
+}
+
+/// Maps to `public.notifications`.
+class NotificationRecord {
+  const NotificationRecord({
+    required this.notificationId,
+    this.customerId,
+    this.appointmentId,
+    this.itemId,
+    required this.type,
+    required this.channel,
+    this.scheduledAt,
+    this.sentAt,
+    this.recipient,
+    this.body,
+    this.delivered = true,
+    this.error,
+  });
+
+  final String notificationId;
+  final String? customerId;
+  final String? appointmentId;
+  final String? itemId;
+  final NotificationType type;
+  final NotificationChannel channel;
+  final DateTime? scheduledAt;
+  final DateTime? sentAt;
+  final String? recipient;
+  final String? body;
+  final bool delivered;
+  final String? error;
+
+  Map<String, Object?> toJson() => {
+    'notification_id': notificationId,
+    'customer_id': customerId,
+    'appointment_id': appointmentId,
+    'item_id': itemId,
+    'type': type.dbValue,
+    'channel': channel.dbValue,
+    'scheduled_at': scheduledAt?.toUtc().toIso8601String(),
+    'sent_at': sentAt?.toUtc().toIso8601String(),
+    'recipient': recipient,
+    'body': body,
+    'delivered': delivered,
+    'error': error,
+  };
+}
+
+/// Maps to `public.inventory_items` with in-memory cycle alert tracking.
+class InventoryItem {
+  const InventoryItem({
+    required this.itemId,
+    required this.name,
+    required this.unit,
+    required this.quantity,
+    required this.reorderLevel,
+    this.lowStockAlertSent = false,
+  });
+
+  final String itemId;
+  final String name;
+  final String unit;
+  final int quantity;
+  final int reorderLevel;
+  final bool lowStockAlertSent;
+
+  /// FR-08 / BR-13: low when quantity <= reorderLevel.
+  bool get isLowStock => quantity <= reorderLevel;
+
+  InventoryItem copyWith({
+    String? name,
+    String? unit,
+    int? quantity,
+    int? reorderLevel,
+    bool? lowStockAlertSent,
+  }) => InventoryItem(
+    itemId: itemId,
+    name: name ?? this.name,
+    unit: unit ?? this.unit,
+    quantity: quantity ?? this.quantity,
+    reorderLevel: reorderLevel ?? this.reorderLevel,
+    lowStockAlertSent: lowStockAlertSent ?? this.lowStockAlertSent,
+  );
+
+  Map<String, Object?> toJson() => {
+    'item_id': itemId,
+    'name': name,
+    'unit': unit,
+    'quantity': quantity,
+    'reorder_level': reorderLevel,
+    'is_low_stock': isLowStock,
+    'low_stock_alert_sent': lowStockAlertSent,
+  };
+}
