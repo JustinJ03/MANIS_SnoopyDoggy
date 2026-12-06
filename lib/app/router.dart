@@ -2,14 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/appointments/appointment_detail_screen.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/auth/login_screen.dart';
 import '../features/chatbot/chatbot_screen.dart';
 import '../features/customers/customer_detail_screen.dart';
 import '../features/customers/customers_screen.dart';
+import '../features/help/help_screen.dart';
 import '../features/inventory/inventory_screen.dart';
 import '../features/more/more_screen.dart';
-import '../features/placeholders/placeholder_screen.dart';
 import '../features/reports/reports_screen.dart';
 import '../features/requests/requests_screen.dart';
 import '../features/schedule/schedule_screen.dart';
@@ -39,8 +40,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       page('/login', const LoginScreen()),
-      // UI-04 is M3; tapping a schedule card lands here.
-      page('/appointments/:id', const PlaceholderScreen('Appointment details')),
+      GoRoute(
+        path: '/appointments/:id',
+        builder: (_, s) =>
+            AppointmentDetailScreen(appointmentId: s.pathParameters['id']!),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => AdaptiveShell(shell: shell),
         branches: [
@@ -68,7 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ]),
               page('reports', const ReportsScreen()),
               page('assistant', const ChatbotScreen()),
-              page('help', const PlaceholderScreen('Help')),
+              page('help', const HelpScreen()),
             ]),
           ),
         ],
