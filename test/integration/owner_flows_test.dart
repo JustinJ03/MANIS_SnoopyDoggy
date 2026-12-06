@@ -1,0 +1,209 @@
+import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
+import 'package:flutter_application_1/core/data/mock/seed.dart';
+import 'package:flutter_application_1/core/data/repositories.dart';
+import 'package:flutter_application_1/core/models/appointment.dart';
+import 'package:flutter_application_1/core/models/enums.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../helpers.dart';
+
+class _Offline extends Online {
+  @override
+  bool build() => false;
+}
+
+class _FailingAppointments extends MockAppointmentRepository {
+  @override
+  Future<Appointment> changeStatus(
+    String appointmentId,
+    AppointmentStatus next, {
+    DepositStatus? depositStatus,
+  }) async => throw Exception('network down');
+}
+
+Future<void> _logIn(WidgetTester tester) async {
+  await tester.enterText(
+    find.widgetWithText(TextFormField, 'Email'),
+    mockOwnerEmail,
+  );
+  await tester.enterText(
+    find.widgetWithText(TextFormField, 'Password'),
+    mockOwnerPassword,
+  );
+  await tester.tap(find.text('Log in'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _confirm(WidgetTester tester, String customer) async {
+  await tester.tap(inCard(customer, find.text('Confirm RM15 deposit')));
+  await tester.pumpAndSettle();
+  await tapAlert(tester, 'Confirm');
+}
+
+Future<void> _reject(WidgetTester tester, String customer) async {
+  await tester.tap(inCard(customer, find.text('Reject')));
+  await tester.pumpAndSettle();
+  await tapAlert(tester, 'Reject');
+}
+
+void main() {
+  testWidgets('owner journey: log in, confirm a request, see it on Schedule, '
+      'log out', (tester) async {
+    await pumpApp(tester, signedIn: false);
+    await _logIn(tester);
+    expect(find.text('2 of 5 slots free'), findsOneWidget);
+    expect(inCard('Tan Mei Ling', find.text('Pending')), findsOneWidget);
+
+    await goTab(tester, 'Requests');
+    await _confirm(tester, 'Tan Mei Ling');
+    expect(
+      find.text('Confirmed Tan Mei Ling. Deposit received.'),
+      findsOneWidget,
+    );
+
+    await goTab(tester, 'Schedule');
+    expect(inCard('Tan Mei Ling', find.text('Confirmed')), findsOneWidget);
+    expect(find.text('2 of 5 slots free'), findsOneWidget);
+
+    await goTab(tester, 'More');
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+    await tapAlert(tester, 'Log out');
+    expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
+  testWidgets('rejecting a request frees its slot on the schedule (BR-02)', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    expect(find.text('2 of 5 slots free'), findsOneWidget);
+    await goTab(tester, 'Requests');
+    await _reject(tester, 'Tan Mei Ling');
+    expect(
+      find.text("Rejected Tan Mei Ling's request. Slot freed."),
+      findsOneWidget,
+    );
+    await goTab(tester, 'Schedule');
+    expect(find.text('3 of 5 slots free'), findsOneWidget);
+    expect(inCard('Tan Mei Ling', find.text('Cancelled')), findsOneWidget);
+  });
+
+  testWidgets('confirming every request empties the list and the badge', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await goTab(tester, 'Requests');
+    for (final name in ['Tan Mei Ling', 'Priya Raj', 'Sarah Lim']) {
+      await _confirm(tester, name);
+    }
+    expect(find.text('No new requests'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(Badge), matching: find.text('3')),
+      findsNothing,
+    );
+  });
+
+  testWidgets("confirmed request move to tomorrow's schedule as Confirmed", (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await goTab(tester, 'Requests');
+    await _confirm(tester, 'Priya Raj');
+    await _confirm(tester, 'Sarah Lim');
+    await goTab(tester, 'Schedule');
+    await tester.tap(find.byTooltip('Next day'));
+    await tester.pumpAndSettle();
+    expect(inCard('Priya Raj', find.text('Confirmed')), findsOneWidget);
+    expect(inCard('Sarah Lim', find.text('Confirmed')), findsOneWidget);
+    expect(find.text('3 of 5 slots free'), findsOneWidget);
+  });
+
+  testWidgets(
+    'NFR-04: offline, change buttons are disabled and a banner shows',
+    (tester) async {
+      await pumpApp(
+        tester,
+        overrides: [onlineProvider.overrideWith(_Offline.new)],
+      );
+      expect(
+        find.text("You're offline. Changes are disabled until you reconnect."),
+        findsOneWidget,
+      );
+      await goTab(tester, 'Requests');
+      final confirm = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Confirm RM15 deposit').first,
+      );
+      expect(confirm.onPressed, isNull);
+    },
+  );
+
+  testWidgets('a failed save shows a message and keeps the request', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      overrides: [
+        appointmentRepositoryProvider.overrideWithValue(_FailingAppointments()),
+      ],
+    );
+    await goTab(tester, 'Requests');
+    await _confirm(tester, 'Tan Mei Ling');
+    expect(find.text("Exception: network down"), findsOneWidget);
+    expect(find.text('Tan Mei Ling'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find
+                .descendant(
+                  of: cardOf('Tan Mei Ling'),
+                  matching: find.widgetWithText(
+                    FilledButton,
+                    'Confirm RM15 deposit',
+                  ),
+                )
+                .first,
+          )
+          .onPressed,
+      isNotNull,
+      reason: 'the owner can try again',
+    );
+  });
+
+  testWidgets('inventory journey: use stock down to Low, then restock', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await goTab(tester, 'Inventory');
+    const polish = 'Gel polish – Blush Pink';
+    expect(inCard(polish, find.text('In stock')), findsOneWidget);
+    await tester.tap(find.byTooltip('Use one $polish'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Use one $polish'));
+    await tester.pumpAndSettle();
+    expect(inCard(polish, find.text('Low stock')), findsOneWidget);
+    await tester.tap(find.byTooltip('Add one $polish'));
+    await tester.pumpAndSettle();
+    expect(inCard(polish, find.text('In stock')), findsOneWidget);
+  });
+
+  testWidgets('a wrong password keeps the owner out of every tab', (
+    tester,
+  ) async {
+    await pumpApp(tester, signedIn: false);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      mockOwnerEmail,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'wrong',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Incorrect email or password.'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Tan Mei Ling'), findsNothing);
+  });
+}

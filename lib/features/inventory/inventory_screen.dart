@@ -116,8 +116,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     onValueChanged: (v) =>
                         setState(() => _lowOnly = v ?? false),
                     children: const {
-                      false: Text('All'),
-                      true: Text('Low stock'),
+                      false: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Text('All'),
+                      ),
+                      true: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Text('Low Stock'),
+                      ),
                     },
                   ),
                 );
