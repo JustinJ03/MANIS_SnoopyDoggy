@@ -5,6 +5,8 @@ import 'package:shelf_router/shelf_router.dart';
 
 import 'booking_service.dart';
 import 'expiry_service.dart';
+import 'models.dart';
+import 'notification_service.dart';
 import 'slot_engine.dart';
 import 'store.dart';
 import 'whatsapp_bridge.dart';
@@ -14,10 +16,15 @@ class ServerDependencies {
   ServerDependencies({
     BookingStore? store,
     WhatsAppOutboundClient? outbound,
+    PushNotificationClient? pushClient,
+    EmailFallbackClient? emailClient,
+    String ownerEmail = 'owner@manis.local',
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now,
        store = store ?? InMemoryBookingStore(),
-       outbound = outbound ?? RecordingWhatsAppOutboundClient() {
+       outbound = outbound ?? RecordingWhatsAppOutboundClient(),
+       pushClient = pushClient ?? RecordingPushNotificationClient(),
+       emailClient = emailClient ?? RecordingEmailFallbackClient() {
     engine = SlotAvailabilityEngine(this.store, clock: this.clock);
     bookingService = BookingService(this.store, engine, clock: this.clock);
     expiryService = AppointmentExpiryService(this.store, clock: this.clock);
@@ -28,15 +35,26 @@ class ServerDependencies {
       outbound: this.outbound,
       clock: this.clock,
     );
+    notificationService = NotificationSchedulerService(
+      store: this.store,
+      whatsappOutbound: this.outbound,
+      pushClient: this.pushClient,
+      emailClient: this.emailClient,
+      ownerEmail: ownerEmail,
+      clock: this.clock,
+    );
   }
 
   final DateTime Function() clock;
   final BookingStore store;
   final WhatsAppOutboundClient outbound;
+  final PushNotificationClient pushClient;
+  final EmailFallbackClient emailClient;
   late final SlotAvailabilityEngine engine;
   late final BookingService bookingService;
   late final AppointmentExpiryService expiryService;
   late final WhatsAppBridgeService whatsappBridge;
+  late final NotificationSchedulerService notificationService;
 }
 
 /// Builds the root Shelf [Handler] with logging, CORS, and all booking/WhatsApp routes.
@@ -91,6 +109,24 @@ Handler createAppHandler({ServerDependencies? deps}) {
         'expired_count': expired.length,
         'expired': [for (final a in expired) a.toJson()],
       });
+    })
+    // FR-08, FR-14, BR-11, BR-13, NFR-04: Inventory, Notifications & Scheduler
+    ..get('/api/v1/inventory', (_) async {
+      final items = await d.store.listInventoryItems();
+      return _jsonResponse(200, {
+        'items': [for (final item in items) item.toJson()],
+      });
+    })
+    ..post('/api/v1/inventory', (req) => _upsertInventoryHandler(req, d))
+    ..get('/api/v1/notifications', (_) async {
+      final list = await d.store.listNotifications();
+      return _jsonResponse(200, {
+        'notifications': [for (final n in list) n.toJson()],
+      });
+    })
+    ..post('/api/v1/jobs/run-notifications', (_) async {
+      final result = await d.notificationService.runCycle();
+      return _jsonResponse(200, result.toJson());
     });
 
   return const Pipeline()
@@ -352,6 +388,46 @@ Future<Response> _rescheduleBookingHandler(
   } on BookingValidationException catch (e) {
     return _jsonResponse(400, {'error': e.message});
   }
+}
+
+Future<Response> _upsertInventoryHandler(
+  Request request,
+  ServerDependencies d,
+) async {
+  final body = await _readJsonObject(request);
+  if (body == null) {
+    return _jsonResponse(400, {'error': 'Invalid JSON payload'});
+  }
+  final itemId = (body['item_id'] ?? '').toString().trim();
+  final name = (body['name'] ?? '').toString().trim();
+  final unit = (body['unit'] ?? '').toString().trim();
+  final quantity = int.tryParse((body['quantity'] ?? '').toString());
+  final reorderLevel = int.tryParse((body['reorder_level'] ?? '').toString());
+
+  if (name.isEmpty ||
+      unit.isEmpty ||
+      quantity == null ||
+      reorderLevel == null) {
+    return _jsonResponse(400, {
+      'error': '"name", "unit", "quantity", and "reorder_level" are required.',
+    });
+  }
+  if (quantity < 0 || reorderLevel < 0) {
+    return _jsonResponse(400, {
+      'error': '"quantity" and "reorder_level" must be >= 0.',
+    });
+  }
+
+  final saved = await d.store.upsertInventoryItem(
+    InventoryItem(
+      itemId: itemId,
+      name: name,
+      unit: unit,
+      quantity: quantity,
+      reorderLevel: reorderLevel,
+    ),
+  );
+  return _jsonResponse(200, {'item': saved.toJson()});
 }
 
 Future<Map<String, Object?>?> _readJsonObject(Request request) async {
