@@ -2,6 +2,7 @@ import '../../models/appointment.dart';
 import '../../models/customer.dart';
 import '../../models/enums.dart';
 import '../../models/inventory_item.dart';
+import '../../models/sale.dart';
 import '../../models/service.dart';
 import '../../utils/formatters.dart';
 
@@ -162,6 +163,35 @@ List<Appointment> seedAppointments([DateTime? now]) {
     ),
   ];
 }
+
+/// Sales for the seeded completed visits (apt-6, apt-8).
+List<Sale> seedSales([DateTime? now]) {
+  final today = todayMyt(now);
+  DateTime at(int dayOffset, int hour) =>
+      DateTime.utc(today.year, today.month, today.day + dayOffset, hour - 8);
+  return [
+    Sale(
+      saleId: 'sale-1',
+      appointmentId: 'apt-6',
+      serviceType: 'Gel',
+      amountRm: 70,
+      soldAt: at(-1, 12),
+    ),
+    Sale(
+      saleId: 'sale-2',
+      appointmentId: 'apt-8',
+      serviceType: 'Nail art',
+      amountRm: 90,
+      soldAt: at(-14, 13),
+    ),
+  ];
+}
+
+/// FR-07: each extension set uses one pack of tips.
+const seedUsage = [
+  ServiceItemUsage(serviceId: 'svc-3', itemId: 'inv-6', quantity: 1),
+  ServiceItemUsage(serviceId: 'svc-4', itemId: 'inv-6', quantity: 1),
+];
 
 /// No image files ship with the mock; the profile shows the title instead.
 const seedDesigns = [

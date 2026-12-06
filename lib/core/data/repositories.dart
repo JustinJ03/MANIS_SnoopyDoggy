@@ -4,6 +4,7 @@ import '../models/appointment.dart';
 import '../models/customer.dart';
 import '../models/enums.dart';
 import '../models/inventory_item.dart';
+import '../models/sale.dart';
 import '../models/service.dart';
 import '../utils/formatters.dart';
 import 'mock/mock_repositories.dart';
@@ -37,6 +38,9 @@ abstract interface class AppointmentRepository {
   /// One customer's appointments (UI-06 visit history),
   /// e.g. `GET /appointments?customer_id=cus-1`.
   Future<List<Appointment>> forCustomer(String customerId);
+
+  /// One appointment (UI-04). Throws [StateError] when it does not exist.
+  Future<Appointment> byId(String appointmentId);
 
   /// Whether any appointment uses the service (BR-15).
   Future<bool> hasBookings(String serviceId);
@@ -82,6 +86,17 @@ abstract interface class InventoryRepository {
   /// Throws [ArgumentError] for negative quantity or reorder level (AC-07.3),
   /// or a new item without a name or unit.
   Future<InventoryItem> save(InventoryItem item);
+
+  /// FR-07: subtracts the service's [ServiceItemUsage], never below 0.
+  Future<void> deductUsage(String serviceId);
+}
+
+abstract interface class SaleRepository {
+  /// Sales sold in one MYT month (UI-08). [mytMonth] is any day in it.
+  Future<List<Sale>> forMonth(DateTime mytMonth);
+
+  /// Records a sale (FR-12); a blank saleId gets a new id.
+  Future<Sale> add(Sale sale);
 }
 
 // shortcut: mock repositories with seeded by.cashlyn data; override with API
@@ -104,6 +119,11 @@ final inventoryRepositoryProvider = Provider<InventoryRepository>(
 final designRepositoryProvider = Provider<DesignRepository>(
   (ref) => MockDesignRepository(),
 );
+// shortcut: no sales/usage tables on Supabase yet, so sales stay in memory
+// even when appointments are live; add Supabase repos when the tables land.
+final saleRepositoryProvider = Provider<SaleRepository>(
+  (ref) => MockSaleRepository(),
+);
 
 /// An appointment joined with its customer and service, for UI-02 and UI-03.
 class Booking {
@@ -124,10 +144,57 @@ final pendingBookingsProvider = FutureProvider<List<Booking>>(
   (ref) => _bookings(ref, ref.watch(appointmentRepositoryProvider).pending()),
 );
 
-/// After an appointment changes: refresh the requests list and that day.
+/// One appointment with its customer and service (UI-04).
+final bookingProvider = FutureProvider.family<Booking, String>(
+  (ref, appointmentId) async => (await _bookings(
+    ref,
+    ref
+        .watch(appointmentRepositoryProvider)
+        .byId(appointmentId)
+        .then((a) => [a]),
+  )).single,
+);
+
+/// After an appointment changes: refresh every list that shows it.
 void invalidateBookings(WidgetRef ref, Appointment changed) => ref
   ..invalidate(pendingBookingsProvider)
-  ..invalidate(dayBookingsProvider(mytDayOf(changed.startAt)));
+  ..invalidate(dayBookingsProvider(mytDayOf(changed.startAt)))
+  ..invalidate(bookingProvider(changed.appointmentId))
+  ..invalidate(customerBookingsProvider(changed.customerId));
+
+/// BR-12 Mark Completed: status to Completed (BR-07), a [Sale] under the
+/// service type (FR-12) and stock deducted (FR-07). Visit history (FR-11) is
+/// the customer's completed appointments, so it follows the status.
+/// Throws [StateError] when the appointment is not Confirmed any more.
+// shortcut: three calls, not one transaction; move into one backend RPC
+// when the sales and usage tables exist.
+Future<Sale> completeBooking(WidgetRef ref, Booking b) async {
+  final done = await ref
+      .read(appointmentRepositoryProvider)
+      .changeStatus(b.appointment.appointmentId, AppointmentStatus.completed);
+  final sale = await ref
+      .read(saleRepositoryProvider)
+      .add(
+        Sale(
+          saleId: '',
+          appointmentId: done.appointmentId,
+          serviceType: b.service.serviceType,
+          amountRm: b.service.priceRm,
+          soldAt: DateTime.now().toUtc(),
+        ),
+      );
+  await ref.read(inventoryRepositoryProvider).deductUsage(b.service.serviceId);
+  invalidateBookings(ref, done);
+  ref
+    ..invalidate(inventoryProvider)
+    ..invalidate(monthSalesProvider);
+  return sale;
+}
+
+/// One MYT month's sales (UI-08). Key: the 1st of the month, `DateTime.utc`.
+final monthSalesProvider = FutureProvider.family<List<Sale>, DateTime>(
+  (ref, mytMonth) => ref.watch(saleRepositoryProvider).forMonth(mytMonth),
+);
 
 /// Joins appointments with their customers (fetched by id) and the cached
 /// service list. All watches happen before the first await.
@@ -193,10 +260,7 @@ final customerDesignsProvider = FutureProvider.family<List<Design>, String>((
 ) async {
   final repo = ref.watch(designRepositoryProvider);
   final bookings = await ref.watch(customerBookingsProvider(customerId).future);
-  return repo.byIds({
-    for (final b in bookings)
-      if (b.appointment.designId case final id?) id,
-  });
+  return repo.byIds({for (final b in bookings) ?b.appointment.designId});
 });
 
 final servicesProvider = FutureProvider<List<Service>>(

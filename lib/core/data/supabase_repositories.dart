@@ -76,6 +76,17 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
   }
 
   @override
+  Future<Appointment> byId(String appointmentId) async {
+    final row = await _client
+        .from(_table)
+        .select()
+        .eq('appointment_id', appointmentId)
+        .maybeSingle();
+    if (row == null) throw StateError('Appointment not found.');
+    return _fromJson(row);
+  }
+
+  @override
   Future<bool> hasBookings(String serviceId) async {
     final rows = await _client
         .from(_table)

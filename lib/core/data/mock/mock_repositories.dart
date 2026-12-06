@@ -2,6 +2,7 @@ import '../../models/appointment.dart';
 import '../../models/customer.dart';
 import '../../models/enums.dart';
 import '../../models/inventory_item.dart';
+import '../../models/sale.dart';
 import '../../models/service.dart';
 import '../../utils/formatters.dart';
 import '../repositories.dart';
@@ -64,6 +65,15 @@ class MockAppointmentRepository implements AppointmentRepository {
       for (final a in _items)
         if (a.customerId == customerId) a,
     ];
+  }
+
+  @override
+  Future<Appointment> byId(String appointmentId) async {
+    await _wait();
+    return _items.firstWhere(
+      (a) => a.appointmentId == appointmentId,
+      orElse: () => throw StateError('Appointment not found.'),
+    );
   }
 
   @override
@@ -162,10 +172,55 @@ class MockServiceRepository implements ServiceRepository {
   }
 }
 
+class MockSaleRepository implements SaleRepository {
+  MockSaleRepository([List<Sale>? items])
+    : _items = List.of(items ?? seedSales());
+  final List<Sale> _items;
+  var _nextId = 100;
+
+  @override
+  Future<List<Sale>> forMonth(DateTime mytMonth) async {
+    await _wait();
+    return [
+      for (final s in _items)
+        if (toMyt(s.soldAt) case final t
+            when t.year == mytMonth.year && t.month == mytMonth.month)
+          s,
+    ];
+  }
+
+  @override
+  Future<Sale> add(Sale sale) async {
+    await _wait();
+    final added = Sale(
+      saleId: sale.saleId.isEmpty ? 'sale-${_nextId++}' : sale.saleId,
+      appointmentId: sale.appointmentId,
+      serviceType: sale.serviceType,
+      amountRm: sale.amountRm,
+      soldAt: sale.soldAt,
+    );
+    _items.add(added);
+    return added;
+  }
+}
+
 class MockInventoryRepository implements InventoryRepository {
   MockInventoryRepository([List<InventoryItem>? items])
     : _items = List.of(items ?? seedInventory());
   final List<InventoryItem> _items;
+
+  @override
+  Future<void> deductUsage(String serviceId) async {
+    await _wait();
+    for (final u in seedUsage) {
+      if (u.serviceId != serviceId) continue;
+      final i = _items.indexWhere((x) => x.itemId == u.itemId);
+      if (i < 0) continue; // item deleted since; nothing to deduct
+      final left = _items[i].quantity - u.quantity;
+      _items[i] = _items[i].copyWith(quantity: left < 0 ? 0 : left);
+    }
+  }
+
   var _nextId = 100;
 
   @override
