@@ -1,4 +1,4 @@
-name: Flutter CI
+name: MANIS CI
 
 on:
   push:
@@ -8,10 +8,41 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded runs when new commits are pushed to the same branch or PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  flutter-checks:
-    name: Format, Analyze and Test
+  secret-scan:
+    name: Secret & Env Guard
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Repository (Full History)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure Local Env & Key Files Are Not Tracked
+        run: |
+          tracked=$(git ls-files -- '.env' '.env.*' 'env.json' '*.pem' '*.key' | grep -vE '^\.env\.example$' || true)
+          if [ -n "$tracked" ]; then
+            echo "::error::Secret or local environment files must not be tracked in Git:"
+            echo "$tracked"
+            exit 1
+          fi
+
+      - name: Scan Git History for Leaked Secrets (Gitleaks)
+        run: |
+          docker run --rm -v "${GITHUB_WORKSPACE}:/repo:ro" \
+            zricethezav/gitleaks:v8.30.1 git /repo --no-banner --redact
+
+  flutter:
+    name: Flutter App (Format, Analyze, Test & Coverage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout Repository
@@ -26,26 +57,85 @@ jobs:
       - name: Show Flutter Version
         run: flutter --version
 
-      - name: Install Dependencies
+      - name: Install Flutter Dependencies
         run: flutter pub get
+
+      - name: Check Flutter Dart Formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analyze Flutter Code
+        run: flutter analyze --no-pub --fatal-infos lib test
+
+      - name: Run Flutter Tests with Coverage
+        run: flutter test --coverage
+
+      - name: Check Coverage (>= 60%) & Publish Summary
+        run: |
+          LC_ALL=C awk -F: -v min_pct=60 -v summary_file="$GITHUB_STEP_SUMMARY" '
+            /^LF:/ { lf += $2 }
+            /^LH:/ { lh += $2 }
+            END {
+              if (lf == 0) {
+                print "::error::No coverage data found in coverage/lcov.info"
+                exit 1
+              }
+              pct = (lh * 100.0) / lf
+              passed = (lh * 100 >= lf * min_pct)
+              status = passed ? "PASS" : "FAIL"
+
+              printf "Flutter line coverage: %d / %d (%.1f%%) - target >= %d%% [%s]\n", lh, lf, pct, min_pct, status
+
+              print "### Flutter Test Coverage" >> summary_file
+              print "" >> summary_file
+              print "| Metric | Value |" >> summary_file
+              print "| :--- | :--- |" >> summary_file
+              printf "| **Lines Covered** | `%d / %d` |\n", lh, lf >> summary_file
+              printf "| **Coverage** | **%.1f%%** |\n", pct >> summary_file
+              printf "| **SRS Target (NFR-06 / M3)** | `>= %d%%` |\n", min_pct >> summary_file
+              printf "| **Status** | **%s** |\n", status >> summary_file
+
+              if (!passed) {
+                printf "::error::Test coverage (%.1f%%) is below the %d%% SRS threshold.\n", pct, min_pct
+                exit 1
+              }
+            }
+          ' coverage/lcov.info
+
+  server:
+    name: Backend Server (Format, Analyze, Test & Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up Dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      - name: Show Dart Version
+        run: dart --version
 
       - name: Install Server Dependencies
         run: dart pub get
         working-directory: server
 
-      - name: Check Dart Formatting
+      - name: Check Server Dart Formatting
         run: dart format --output=none --set-exit-if-changed .
-
-      - name: Analyze Flutter Code
-        run: flutter analyze
-
-      - name: Run Automated Tests
-        run: flutter test
+        working-directory: server
 
       - name: Analyze Server Code
-        run: dart analyze
+        run: dart analyze --fatal-infos
         working-directory: server
 
       - name: Run Server Tests
         run: dart test
         working-directory: server
+
+      - name: Validate Docker Compose Config
+        run: docker compose --env-file .env.example config --quiet
+
+      - name: Build Server Docker Image (AOT)
+        run: docker build --file server/Dockerfile ./server

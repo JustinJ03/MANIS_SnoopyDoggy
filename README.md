@@ -1,13 +1,110 @@
-# MANIS_SnoopyDoggy
-SELAB Group project
+# MANIS — Manicure Appointment Management & Inventory System
 
-To run/test the fluter app:
-1. Open your terminal and run:
-```
-dart run server/bin/server.dart
+**MANIS** is a nail salon management system built for **by.cashlyn** by **Team Snoopy Doggy (G01_T02)** for *TMA3084 Software Engineering Laboratory*.
+
+It consists of two main parts:
+- **Owner App (`lib/`)** — Flutter mobile/tablet app for managing the daily schedule, booking requests & deposits, services, stock levels, and AI chatbot logs/FAQs.
+- **Backend Server (`server/`)** — Dart Shelf REST API that connects the owner app, WhatsApp booking assistant, Supabase (PostgreSQL + Auth), and Google Gemini API.
+
+## Tech Stack
+
+- **Frontend:** Flutter & Dart (`^3.13.5`), Riverpod, GoRouter, Material 3
+- **Backend:** Dart `shelf` & `shelf_router`
+- **Database & Auth:** Supabase (PostgreSQL & Auth)
+- **AI:** Google Gemini API
+- **Dev Environment:** Docker Compose & ngrok
+
+---
+
+## Prerequisites
+
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable channel, Dart `^3.13.5`)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) *(optional — needed for Docker + ngrok)*
+
+---
+
+## 1. Run the Flutter App
+
+### Option A: Mock Mode (Quickest — no API keys needed)
+Without `env.json`, the app runs automatically with built-in sample data:
+
+```bash
+flutter pub get
+flutter run
 ```
 
-2. Open a new terminal and run:
+- **Demo login:** `admin@gmail.com` / `admin`
+
+### Option B: Connected Mode (Supabase & Backend API)
+1. Copy `env.example.json` to `env.json` (gitignored) and fill in your keys:
+   ```json
+   {
+     "SUPABASE_URL": "https://your-project.supabase.co",
+     "SUPABASE_PUBLISHABLE_KEY": "your-publishable-key",
+     "CHATBOT_URL": "http://localhost:8080"
+   }
+   ```
+   *(Omit `CHATBOT_URL` if you want mock bot logs/FAQs while testing Supabase login.)*
+2. Run the app with `--dart-define-from-file`:
+   ```bash
+   flutter run --dart-define-from-file=env.json
+   ```
+
+---
+
+## 2. Run the Backend Server
+
+### Option A: Run directly with Dart
+```bash
+cd server
+dart pub get
+dart run bin/server.dart
 ```
-flutter run --dart-define-from-file=env.json
+- Server runs at `http://localhost:8080` (health check: `GET /health`).
+
+### Option B: Run with Docker Compose + ngrok
+1. Copy `.env.example` to `.env` (gitignored) and fill in your Supabase, Gemini, and ngrok keys.
+2. Start the containers:
+   ```bash
+   docker compose up --build
+   ```
+   *(To run only the API server without ngrok: `docker compose up --build server`)*
+- **API Server:** `http://localhost:8080`
+- **ngrok Inspector (public HTTPS URL):** `http://localhost:4040`
+
+---
+
+## 3. Quality Checks, Tests & Build
+
+```bash
+# Format all Dart code
+dart format .
+
+# Flutter app checks & tests
+flutter analyze
+flutter test
+
+# Backend server checks & tests
+cd server
+dart analyze
+dart test
+
+# Build release Android APK
+flutter build apk --release --dart-define-from-file=env.json
 ```
+
+---
+
+## Project Structure
+
+```text
+├── lib/                 # Flutter owner app (screens, theme, models, state)
+├── test/                # Flutter unit & widget tests
+├── server/              # Dart Shelf backend API, Dockerfile, and server tests
+├── ngrok/               # ngrok HTTPS tunnel config for local development
+├── docs/                # Project Proposal, signed SRS, and AI usage log (LOGAI.md)
+└── .github/workflows/   # GitHub Actions CI pipeline
+```
+
+> **Security Note:** Never commit `.env` or `env.json` to Git. Keep all Supabase, Gemini, and ngrok keys local.
+
