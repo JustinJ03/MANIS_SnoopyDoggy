@@ -32,6 +32,12 @@ String formatErrorMessage(Object error, String connectionFallback) {
       error is AuthRetryableFetchException) {
     return connectionFallback;
   }
+  // 42501: Postgres insufficient_privilege, e.g. a row-level security policy
+  // that doesn't allow this account to write the row.
+  if (error is PostgrestException && error.code == '42501') {
+    return "This account isn't allowed to make this change. "
+        'Ask the Supabase admin to grant access.';
+  }
   if (error is PostgrestException) return error.message;
   if (error is StateError) return error.message;
   return error.toString();
