@@ -133,7 +133,7 @@ void main() {
         overrides: [onlineProvider.overrideWith(_Offline.new)],
       );
       expect(
-        find.text("You're offline. Changes are disabled until you reconnect."),
+        find.text("You're offline. Showing saved data; stock changes sync when you reconnect."),
         findsOneWidget,
       );
       await goTab(tester, 'Requests');
