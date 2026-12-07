@@ -1,9 +1,9 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
-import 'package:flutter_application_1/core/data/repositories.dart';
-import 'package:flutter_application_1/core/models/appointment.dart';
-import 'package:flutter_application_1/core/models/customer.dart';
-import 'package:flutter_application_1/core/models/enums.dart';
+import 'package:flutter_application_1/repositories/mock/mock_repositories.dart';
+import 'package:flutter_application_1/providers/data_providers.dart';
+import 'package:flutter_application_1/models/appointment.dart';
+import 'package:flutter_application_1/models/customer.dart';
+import 'package:flutter_application_1/models/enums.dart';
 import 'package:flutter_application_1/core/utils/formatters.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

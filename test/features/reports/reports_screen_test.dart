@@ -1,11 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
-import 'package:flutter_application_1/core/data/mock/seed.dart';
-import 'package:flutter_application_1/core/models/enums.dart';
-import 'package:flutter_application_1/core/models/sale.dart';
-import 'package:flutter_application_1/core/models/service.dart';
-import 'package:flutter_application_1/features/reports/reports_screen.dart';
+import 'package:flutter_application_1/repositories/mock/seed.dart';
+import 'package:flutter_application_1/models/enums.dart';
+import 'package:flutter_application_1/models/sale.dart';
+import 'package:flutter_application_1/models/service.dart';
+import 'package:flutter_application_1/screens/reports/reports_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers.dart';

@@ -1,0 +1,94 @@
+import '../models/appointment.dart';
+import '../models/customer.dart';
+import '../models/enums.dart';
+import '../models/inventory_item.dart';
+import '../models/sale.dart';
+import '../models/service.dart';
+
+enum AuthFailureKind { invalidCredentials, connection }
+
+class AuthFailure implements Exception {
+  const AuthFailure(this.kind);
+  final AuthFailureKind kind;
+}
+
+abstract interface class AuthRepository {
+  bool get isSignedIn;
+
+  /// Throws [AuthFailure].
+  Future<void> signIn(String email, String password);
+  Future<void> signOut();
+}
+
+/// Queries are scoped to what a screen shows: never "every appointment ever",
+/// which grows by ~1,800 rows a year at five bookings a day.
+abstract interface class AppointmentRepository {
+  /// Appointments starting on one Malaysia-time day (UI-02),
+  /// e.g. `GET /appointments?date=2026-11-19`.
+  Future<List<Appointment>> forDay(DateTime mytDay);
+
+  /// Everything waiting for the owner (UI-03 and the tab badge): new booking
+  /// requests (Pending) and customers' cancellation requests.
+  Future<List<Appointment>> pending();
+
+  /// One customer's appointments, newest first (UI-06).
+  Future<List<Appointment>> forCustomer(String customerId);
+
+  /// One appointment (UI-04). Throws [StateError] when it does not exist.
+  Future<Appointment> byId(String appointmentId);
+
+  /// Whether any appointment uses the service (BR-15).
+  Future<bool> hasBookings(String serviceId);
+
+  /// Applies BR-07 via [Appointment.moveTo]; throws [StateError] if not allowed.
+  Future<Appointment> changeStatus(
+    String appointmentId,
+    AppointmentStatus next,
+  );
+}
+
+abstract interface class CustomerRepository {
+  /// Only the customers a screen shows, e.g. `GET /customers?ids=a,b`.
+  /// Fetching by id (not caching the full list) also picks up customers the
+  /// WhatsApp bot created since the last load.
+  Future<List<Customer>> byIds(Set<String> customerIds);
+
+  /// Every customer with their profile, by name (UI-06 list).
+  Future<List<Customer>> all();
+
+  /// Creates or replaces the customer's `customer_profiles` row.
+  Future<void> saveProfile(String customerId, CustomerProfile profile);
+}
+
+abstract interface class SalesRepository {
+  /// Sales paid in one Malaysia-time month (UI-08). [mytMonth] is the 1st.
+  Future<List<Sale>> forMonth(DateTime mytMonth);
+
+  /// Records the payment for a completed appointment (FR-12). The returned
+  /// sale carries the id the database gave it.
+  Future<Sale> record(Sale sale);
+}
+
+abstract interface class ServiceRepository {
+  Future<List<Service>> all();
+
+  /// Adds when [Service.serviceId] is empty, otherwise updates.
+  Future<Service> save(Service service);
+
+  /// BR-15: returns false when the service has bookings and was only
+  /// deactivated instead of deleted.
+  Future<bool> delete(String serviceId);
+}
+
+abstract interface class InventoryRepository {
+  Future<List<InventoryItem>> all();
+
+  /// Adds the item when [InventoryItem.itemId] is empty, else updates it.
+  /// Throws [ArgumentError] for negative quantity or reorder level (AC-07.3),
+  /// or a new item without a name or unit.
+  Future<InventoryItem> save(InventoryItem item);
+
+  /// FR-07: subtracts the stock one visit of [serviceId] uses
+  /// (`service_item_usage`), never below 0.
+  Future<void> deductUsage(String serviceId);
+}

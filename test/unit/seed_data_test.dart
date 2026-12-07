@@ -1,6 +1,6 @@
-import 'package:flutter_application_1/core/data/mock/seed.dart';
-import 'package:flutter_application_1/core/models/appointment.dart';
-import 'package:flutter_application_1/core/models/service.dart';
+import 'package:flutter_application_1/repositories/mock/seed.dart';
+import 'package:flutter_application_1/models/appointment.dart';
+import 'package:flutter_application_1/models/service.dart';
 import 'package:flutter_application_1/core/utils/formatters.dart';
 import 'package:flutter_test/flutter_test.dart';
 

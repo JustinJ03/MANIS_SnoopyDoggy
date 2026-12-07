@@ -98,7 +98,14 @@ flutter build apk --release --dart-define-from-file=env.json
 ## Project Structure
 
 ```text
-├── lib/                 # Flutter owner app (screens, theme, models, state)
+├── lib/                 # Flutter owner app, laid out per SDS 3.1:
+│   ├── core/            #   app, router, theme, formatters
+│   ├── models/          #   data classes (Appointment, Customer, Sale, ...)
+│   ├── repositories/    #   repository interfaces, Supabase and mock versions
+│   ├── services/        #   offline cache, connectivity, chatbot and Shelf API clients
+│   ├── providers/       #   Riverpod providers and auth state
+│   ├── screens/         #   one folder per screen (UI-01 to UI-10)
+│   └── widgets/         #   shared widgets and the adaptive shell
 ├── test/                # Flutter unit & widget tests
 ├── server/              # Dart Shelf backend API, Dockerfile, and server tests
 ├── ngrok/               # ngrok HTTPS tunnel config for local development

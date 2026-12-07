@@ -3,13 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'app/app.dart';
-import 'core/data/offline.dart';
-import 'core/data/repositories.dart';
-import 'core/data/shelf_api_client.dart';
-import 'core/data/supabase_repositories.dart';
-import 'features/auth/supabase_auth_repository.dart';
-import 'features/chatbot/chatbot_client.dart';
+import 'core/app.dart';
+import 'services/offline.dart';
+import 'providers/data_providers.dart';
+import 'services/shelf_api_client.dart';
+import 'repositories/supabase_repositories.dart';
+import 'repositories/supabase_auth_repository.dart';
+import 'services/chatbot_client.dart';
 
 // Set via `flutter run --dart-define-from-file=env.json` (gitignored).
 // Without them the app runs on the mock repositories.

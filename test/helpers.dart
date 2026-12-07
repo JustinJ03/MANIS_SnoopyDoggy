@@ -1,9 +1,9 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter_application_1/app/app.dart';
-import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
-import 'package:flutter_application_1/core/data/offline.dart';
-import 'package:flutter_application_1/features/chatbot/chatbot_client.dart';
-import 'package:flutter_application_1/core/data/repositories.dart';
+import 'package:flutter_application_1/core/app.dart';
+import 'package:flutter_application_1/repositories/mock/mock_repositories.dart';
+import 'package:flutter_application_1/services/offline.dart';
+import 'package:flutter_application_1/services/chatbot_client.dart';
+import 'package:flutter_application_1/providers/data_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';

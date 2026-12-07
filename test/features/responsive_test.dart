@@ -1,5 +1,5 @@
-import 'package:flutter_application_1/core/widgets/readable.dart';
-import 'package:flutter_application_1/features/chatbot/chatbot_client.dart';
+import 'package:flutter_application_1/widgets/readable.dart';
+import 'package:flutter_application_1/services/chatbot_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
