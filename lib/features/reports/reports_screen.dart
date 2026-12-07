@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter/services.dart';
+import 'package:excel/excel.dart' hide Border, BorderStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/data/repositories.dart';
 import '../../core/models/enums.dart';
@@ -13,10 +16,10 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/readable.dart';
 import '../../theme/manis_theme.dart';
 
-/// Services beyond this many fold into "Other" so the breakdown stays legible.
+/// Types beyond this many fold into "Other" so the breakdown stays legible.
 const _maxRows = 5;
 
-/// One row of the by-service breakdown.
+/// One row of the by-type breakdown.
 class ServiceTotal {
   const ServiceTotal(this.name, this.amountRm, this.count);
   final String name;
@@ -24,13 +27,22 @@ class ServiceTotal {
   final int count;
 }
 
-/// Sales grouped by service name, largest first, with the tail folded into
-/// "Other" (UI-08). Pure, so it is unit-tested directly.
-List<ServiceTotal> totalsByService(List<Sale> sales, List<Service> services) {
-  final names = {for (final s in services) s.serviceId: s.name};
+/// The sale's service type, or "Other" for an unknown or untyped service.
+Map<String?, String> _typeOf(List<Service> services) => {
+  for (final s in services)
+    s.serviceId: s.serviceType.trim().isEmpty ? 'Other' : s.serviceType,
+};
+
+/// BR-10: sales grouped by service type, largest first, with the tail
+/// folded into "Other" (UI-08). Pure, so it is unit-tested directly.
+List<ServiceTotal> totalsByServiceType(
+  List<Sale> sales,
+  List<Service> services,
+) {
+  final types = _typeOf(services);
   final amount = <String, double>{}, count = <String, int>{};
   for (final s in sales) {
-    final name = names[s.serviceId] ?? 'Other';
+    final name = types[s.serviceId] ?? 'Other';
     amount[name] = (amount[name] ?? 0) + s.amountRm;
     count[name] = (count[name] ?? 0) + 1;
   }
@@ -52,23 +64,82 @@ List<ServiceTotal> totalsByService(List<Sale> sales, List<Service> services) {
   ];
 }
 
-/// CSV for Excel: one row per sale, MYT dates.
-String salesCsv(List<Sale> sales, List<Service> services) {
+/// FR-13: one month's sales as an .xlsx: every sale (MYT times), then the
+/// BR-10 totals by service type.
+List<int> salesWorkbook(
+  DateTime mytMonth,
+  List<Sale> sales,
+  List<Service> services,
+) {
   final names = {for (final s in services) s.serviceId: s.name};
-  String cell(String v) =>
-      v.contains(RegExp(r'[",\n]')) ? '"${v.replaceAll('"', '""')}"' : v;
-  final lines = [
-    'Paid at (MYT),Service,Amount (RM),Payment method',
-    for (final s in sales)
-      [
+  final types = _typeOf(services);
+  final excel = Excel.createExcel();
+  const sheetName = 'Sales';
+  excel.rename(excel.getDefaultSheet()!, sheetName);
+  final sheet = excel[sheetName];
+  TextCellValue t(String s) => TextCellValue(s);
+
+  sheet.appendRow([t('MANIS sales - ${formatMonth(mytMonth)}')]);
+  sheet.appendRow([]);
+  sheet.appendRow([
+    t('Paid at (MYT)'),
+    t('Service'),
+    t('Service type'),
+    t('Amount (RM)'),
+    t('Payment method'),
+  ]);
+  for (final s in [...sales]..sort((a, b) => a.paidAt.compareTo(b.paidAt))) {
+    sheet.appendRow([
+      t(
         toMyt(s.paidAt).toIso8601String().substring(0, 16).replaceAll('T', ' '),
-        names[s.serviceId] ?? 'Other',
-        s.amountRm.toStringAsFixed(2),
-        s.paymentMethod?.label ?? '',
-      ].map(cell).join(','),
-  ];
-  return '${lines.join('\n')}\n';
+      ),
+      t(names[s.serviceId] ?? 'Other'),
+      t(types[s.serviceId] ?? 'Other'),
+      DoubleCellValue(s.amountRm),
+      t(s.paymentMethod?.label ?? ''),
+    ]);
+  }
+  sheet.appendRow([]);
+  sheet.appendRow([t('Service type'), t('Visits'), t('Revenue (RM)')]);
+  for (final r in totalsByServiceType(sales, services)) {
+    sheet.appendRow([
+      t(r.name),
+      IntCellValue(r.count),
+      DoubleCellValue(r.amountRm),
+    ]);
+  }
+  sheet.appendRow([
+    t('Total'),
+    IntCellValue(sales.length),
+    DoubleCellValue(sales.fold(0.0, (sum, s) => sum + s.amountRm)),
+  ]);
+  return excel.encode()!;
 }
+
+/// Hands a file to the platform share sheet (save to Files, email, WhatsApp).
+/// A provider so tests can capture the file instead of opening the sheet.
+typedef ShareFile = Future<void> Function(
+  Uint8List bytes,
+  String fileName,
+  Rect? origin,
+);
+
+final shareFileProvider = Provider<ShareFile>(
+  (ref) =>
+      (bytes, fileName, origin) => SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              bytes,
+              mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ),
+          ],
+          fileNameOverrides: [fileName],
+          // iPad anchors the share popover here.
+          sharePositionOrigin: origin,
+        ),
+      ),
+);
 
 /// UI-08 Sales and reports (from `sales`).
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -84,13 +155,29 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   void _shift(int months) =>
       setState(() => _month = DateTime.utc(_month.year, _month.month + months));
 
-  Future<void> _export(List<Sale> sales, List<Service> services) async {
+  Future<void> _export(
+    BuildContext button,
+    List<Sale> sales,
+    List<Service> services,
+  ) async {
     final messenger = ScaffoldMessenger.of(context);
-    await Clipboard.setData(ClipboardData(text: salesCsv(sales, services)));
-    showSnack(
-      messenger,
-      'Copied ${sales.length} sales as CSV. Paste into Excel.',
-    );
+    final box = button.findRenderObject() as RenderBox?;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    final month = '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
+    try {
+      await ref.read(shareFileProvider)(
+        Uint8List.fromList(salesWorkbook(_month, sales, services)),
+        'MANIS-sales-$month.xlsx',
+        origin,
+      );
+    } catch (e) {
+      showSnack(
+        messenger,
+        formatErrorMessage(e, "Couldn't export. Try again."),
+      );
+    }
   }
 
   @override
@@ -165,7 +252,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     for (final s in sales) {
       byMethod[s.paymentMethod] = (byMethod[s.paymentMethod] ?? 0) + s.amountRm;
     }
-    final rows = totalsByService(sales, services);
+    final rows = totalsByServiceType(sales, services);
     final top = rows.isEmpty
         ? 0.0
         : rows.map((r) => r.amountRm).reduce((a, b) => a > b ? a : b);
@@ -215,7 +302,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ),
         child: Semantics(
           header: true,
-          child: Text('By service', style: text.titleMedium),
+          child: Text('By service type', style: text.titleMedium),
         ),
       ),
       if (rows.isEmpty)
@@ -243,7 +330,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     ],
                   ),
                   const SizedBox(height: ManisSpace.s1),
-                  // Bar length is relative to the largest service; the text
+                  // Bar length is relative to the largest type; the text
                   // above carries the exact share.
                   ExcludeSemantics(
                     child: LayoutBuilder(
@@ -276,10 +363,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             ),
           ),
       const SizedBox(height: ManisSpace.s4),
-      FilledButton.icon(
-        onPressed: sales.isEmpty ? null : () => _export(sales, services),
-        icon: const Icon(CupertinoIcons.doc_on_clipboard),
-        label: const Text('Export to Excel (copy CSV)'),
+      Builder(
+        builder: (button) => FilledButton.icon(
+          onPressed: sales.isEmpty
+              ? null
+              : () => _export(button, sales, services),
+          icon: const Icon(CupertinoIcons.share),
+          label: const Text('Export to Excel'),
+        ),
       ),
     ];
   }

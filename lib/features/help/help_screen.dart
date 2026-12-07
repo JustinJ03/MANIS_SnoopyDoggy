@@ -49,8 +49,8 @@ const helpTopics = [
   (
     'Sales and Excel export',
     [
-      'More > Sales and reports shows each month\'s sales by service.',
-      'Tap Export to Excel to copy the month as CSV, then paste it into Excel.',
+      'More > Sales and reports shows each month\'s sales by service type.',
+      'Tap Export to Excel to save or send the month as an Excel file.',
     ],
   ),
   (
