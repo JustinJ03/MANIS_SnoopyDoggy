@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/appointment.dart';
@@ -8,6 +10,7 @@ import '../models/sale.dart';
 import '../models/service.dart';
 import '../utils/formatters.dart';
 import 'mock/mock_repositories.dart';
+import 'offline.dart';
 
 enum AuthFailureKind { invalidCredentials, connection }
 
@@ -37,6 +40,9 @@ abstract interface class AppointmentRepository {
 
   /// One customer's appointments, newest first (UI-06).
   Future<List<Appointment>> forCustomer(String customerId);
+
+  /// One appointment (UI-04). Throws [StateError] when it does not exist.
+  Future<Appointment> byId(String appointmentId);
 
   /// Whether any appointment uses the service (BR-15).
   Future<bool> hasBookings(String serviceId);
@@ -117,32 +123,85 @@ class Booking {
   final Appointment appointment;
   final Customer customer;
   final Service service;
+
+  Map<String, Object?> toJson() => {
+    'appointment': appointment.toJson(),
+    'customer': customer.toJson(),
+    'service': service.toJson(),
+  };
+
+  factory Booking.fromJson(Map<String, dynamic> j) => Booking(
+    Appointment.fromJson(j['appointment'] as Map<String, dynamic>),
+    Customer.fromJson(j['customer'] as Map<String, dynamic>),
+    Service.fromJson(j['service'] as Map<String, dynamic>),
+  );
 }
 
 /// One MYT day's bookings in startAt order (UI-02). Key: `mytDayOf(...)`.
 final dayBookingsProvider = FutureProvider.family<List<Booking>, DateTime>(
-  (ref, mytDay) =>
-      _bookings(ref, ref.watch(appointmentRepositoryProvider).forDay(mytDay)),
+  (ref, mytDay) => _bookings(
+    ref,
+    'bookings:day:${mytDay.toIso8601String()}',
+    ref.watch(appointmentRepositoryProvider).forDay(mytDay),
+  ),
 );
 
 /// Booking and cancellation requests in startAt order (UI-03, tab badge).
 final pendingBookingsProvider = FutureProvider<List<Booking>>(
-  (ref) => _bookings(ref, ref.watch(appointmentRepositoryProvider).pending()),
+  (ref) => _bookings(
+    ref,
+    'bookings:pending',
+    ref.watch(appointmentRepositoryProvider).pending(),
+  ),
 );
 
-/// After an appointment changes: refresh the requests list and that day.
-void invalidateBookings(WidgetRef ref, Appointment changed) => ref
-  ..invalidate(pendingBookingsProvider)
-  ..invalidate(dayBookingsProvider(mytDayOf(changed.startAt)));
+/// One appointment with its customer and service (UI-04).
+final bookingProvider = FutureProvider.family<Booking, String>(
+  (ref, appointmentId) async => (await _bookings(
+    ref,
+    'bookings:id:$appointmentId',
+    ref
+        .watch(appointmentRepositoryProvider)
+        .byId(appointmentId)
+        .then((a) => [a]),
+  )).single,
+);
+
+/// After an appointment changes: refresh every list that shows it.
+void invalidateBookings(WidgetRef ref, Appointment changed) {
+  ref
+    ..invalidate(pendingBookingsProvider)
+    ..invalidate(dayBookingsProvider(mytDayOf(changed.startAt)))
+    ..invalidate(bookingProvider(changed.appointmentId));
+  if (changed.customerId case final id?) {
+    ref.invalidate(customerHistoryProvider(id));
+  }
+}
 
 /// Joins appointments with their customers (fetched by id) and the cached
-/// service list. All watches happen before the first await.
+/// service list, keeping the result on the device under [cacheKey] for
+/// offline reads. All watches happen before the first await.
 Future<List<Booking>> _bookings(
   Ref ref,
+  String cacheKey,
+  Future<List<Appointment>> query,
+) => cachedRead(
+  ref,
+  cacheKey,
+  _join(
+    ref.watch(customerRepositoryProvider),
+    ref.watch(servicesProvider.future),
+    query,
+  ),
+  (list) => encodeAll(list, (b) => b.toJson()),
+  (json) => decodeAll(json, Booking.fromJson),
+);
+
+Future<List<Booking>> _join(
+  CustomerRepository customerRepo,
+  Future<List<Service>> servicesFuture,
   Future<List<Appointment>> query,
 ) async {
-  final customerRepo = ref.watch(customerRepositoryProvider);
-  final servicesFuture = ref.watch(servicesProvider.future);
   final appointments = await query;
   final (customers, services) = await (
     customerRepo.byIds({for (final a in appointments) ?a.customerId}),
@@ -177,8 +236,15 @@ Future<List<Booking>> _bookings(
   ];
 }
 
+/// Every customer by name (UI-06), kept on the device for offline reads.
 final customersProvider = FutureProvider<List<Customer>>(
-  (ref) => ref.watch(customerRepositoryProvider).all(),
+  (ref) => cachedRead(
+    ref,
+    'customers',
+    ref.watch(customerRepositoryProvider).all(),
+    (l) => encodeAll(l, (c) => c.toJson()),
+    (j) => decodeAll(j, Customer.fromJson),
+  ),
 );
 
 /// One customer by id (UI-06), fetched fresh so bot edits show up.
@@ -194,6 +260,7 @@ final customerProvider = FutureProvider.family<Customer?, String>((
 final customerHistoryProvider = FutureProvider.family<List<Booking>, String>(
   (ref, customerId) async => (await _bookings(
     ref,
+    'bookings:customer:$customerId',
     ref.watch(appointmentRepositoryProvider).forCustomer(customerId),
   )).reversed.toList(),
 );
@@ -219,23 +286,110 @@ void invalidateAllData(Ref ref) => ref
   ..invalidate(customerHistoryProvider)
   ..invalidate(dayBookingsProvider)
   ..invalidate(pendingBookingsProvider)
+  ..invalidate(bookingProvider)
   ..invalidate(inventoryProvider)
   ..invalidate(monthSalesProvider);
 
 final servicesProvider = FutureProvider<List<Service>>(
-  (ref) => ref.watch(serviceRepositoryProvider).all(),
+  (ref) => cachedRead(
+    ref,
+    'services',
+    ref.watch(serviceRepositoryProvider).all(),
+    (l) => encodeAll(l, (s) => s.toJson()),
+    (j) => decodeAll(j, Service.fromJson),
+  ),
 );
 
-final inventoryProvider = FutureProvider<List<InventoryItem>>(
-  (ref) => ref.watch(inventoryRepositoryProvider).all(),
-);
+/// Inventory with stock edits still waiting to sync laid on top.
+final inventoryProvider = FutureProvider<List<InventoryItem>>((ref) async {
+  final pending = ref.watch(pendingStockProvider);
+  final list = await cachedRead(
+    ref,
+    'inventory',
+    ref.watch(inventoryRepositoryProvider).all(),
+    (l) => encodeAll(l, (i) => i.toJson()),
+    (j) => decodeAll(j, InventoryItem.fromJson),
+  );
+  return [for (final i in list) pending[i.itemId] ?? i];
+});
 
+/// Stock edits made offline, newest per item, kept on the device and sent
+/// when the connection returns (FR-07 offline, NFR-SUS-03, NFR-04).
+// Only stock edits queue: status changes and sales need the server to settle
+// races with the WhatsApp bot, so those stay online-only.
+// shortcut: last write wins per item; add a server-side version check if two
+// devices ever edit stock.
+class PendingStock extends Notifier<Map<String, InventoryItem>> {
+  static const _key = 'pending_stock';
+
+  @override
+  Map<String, InventoryItem> build() {
+    ref.listen(onlineProvider, (was, now) {
+      if (now && was == false) sync();
+    });
+    final saved = ref.read(localStoreProvider).read(_key);
+    final items = saved == null
+        ? const <InventoryItem>[]
+        : decodeAll(jsonDecode(saved), InventoryItem.fromJson);
+    // Edits queued before a restart go out as soon as the app is online.
+    if (items.isNotEmpty && ref.read(onlineProvider)) Future.microtask(sync);
+    return {for (final i in items) i.itemId: i};
+  }
+
+  void add(InventoryItem item) {
+    state = {...state, item.itemId: item};
+    _persist();
+  }
+
+  /// Sends queued edits in order. A network failure stops and keeps the rest
+  /// for the next reconnect; an edit the server rejects for good (item
+  /// deleted, invalid) is dropped so it cannot block the queue.
+  Future<void> sync() async {
+    final repo = ref.read(inventoryRepositoryProvider);
+    for (final item in state.values.toList()) {
+      try {
+        await repo.save(item);
+      } on StateError {
+        // Item no longer exists on the server.
+      } on ArgumentError {
+        // Rejected by validation; retrying cannot help.
+      } catch (_) {
+        return;
+      }
+      // Re-edited while sending? Keep the newer one queued.
+      if (identical(state[item.itemId], item)) {
+        state = {...state}..remove(item.itemId);
+        _persist();
+      }
+    }
+  }
+
+  void _persist() => ref
+      .read(localStoreProvider)
+      .write(
+        _key,
+        jsonEncode(encodeAll(state.values.toList(), (i) => i.toJson())),
+      );
+}
+
+final pendingStockProvider =
+    NotifierProvider<PendingStock, Map<String, InventoryItem>>(
+      PendingStock.new,
+    );
+
+/// Follows the device connection; starts online, and stays online where the
+/// connectivity plugin is missing.
 class Online extends Notifier<bool> {
   @override
-  bool build() => true;
+  bool build() {
+    final sub = ref
+        .watch(connectivityProvider)
+        .listen((up) => state = up, onError: (Object _) {});
+    ref.onDispose(sub.cancel);
+    return true;
+  }
+
   void set(bool value) => state = value;
 }
 
-// shortcut: nothing sets this to false yet; wire connectivity_plus when the
-// real API repositories land (M3).
 final onlineProvider = NotifierProvider<Online, bool>(Online.new);

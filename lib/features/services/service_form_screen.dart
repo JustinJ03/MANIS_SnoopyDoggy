@@ -68,13 +68,13 @@ class _ServiceFormScreenState extends ConsumerState<ServiceFormScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       // shortcut: local preview only; upload to storage is M3.
-      // A 12 MP camera photo is ~4032×3024; 2048 px is plenty for a design
-      // reference and is the file M3 will upload.
+      // FR-SUS-01: a 12 MP photo is ~4 MB; 1280 px at quality 75 is about
+      // 200 KB and still sharp on any phone screen. This is the file uploaded.
       final file = await ImagePicker().pickImage(
         source: ImageSource.gallery,
-        maxWidth: 2048,
-        maxHeight: 2048,
-        imageQuality: 85,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 75,
       );
       if (file != null && mounted) setState(() => _photoPath = file.path);
     } catch (_) {

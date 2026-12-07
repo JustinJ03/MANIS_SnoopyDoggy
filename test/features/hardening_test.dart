@@ -50,7 +50,8 @@ class _CountingCustomers extends MockCustomerRepository {
   }
 }
 
-const offlineText = "You're offline. Changes are disabled until you reconnect.";
+const offlineText =
+    "You're offline. Showing saved data; stock changes sync when you reconnect.";
 
 void main() {
   testWidgets('offline banner does not double the notch inset', (tester) async {

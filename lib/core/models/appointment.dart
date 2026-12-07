@@ -30,6 +30,32 @@ class Appointment {
   /// `booking_id` is this appointment.
   final DepositStatus depositStatus;
 
+  /// On-device cache format (NFR-SUS-03), not the API's.
+  Map<String, Object?> toJson() => {
+    'appointment_id': appointmentId,
+    'customer_id': customerId,
+    'service_id': serviceId,
+    'start_at': startAt.toIso8601String(),
+    'end_at': endAt.toIso8601String(),
+    'created_at': createdAt?.toIso8601String(),
+    'status': status.name,
+    'deposit_status': depositStatus.name,
+  };
+
+  factory Appointment.fromJson(Map<String, dynamic> j) => Appointment(
+    appointmentId: j['appointment_id'] as String,
+    customerId: j['customer_id'] as String?,
+    serviceId: j['service_id'] as String,
+    startAt: DateTime.parse(j['start_at'] as String),
+    endAt: DateTime.parse(j['end_at'] as String),
+    createdAt: switch (j['created_at']) {
+      final String s => DateTime.parse(s),
+      _ => null,
+    },
+    status: AppointmentStatus.values.byName(j['status'] as String),
+    depositStatus: DepositStatus.values.byName(j['deposit_status'] as String),
+  );
+
   /// The only way to change status, so BR-07 is enforced in one place.
   /// Confirming marks the deposit received unless [depositStatus] says otherwise.
   Appointment moveTo(AppointmentStatus next, {DepositStatus? depositStatus}) {
