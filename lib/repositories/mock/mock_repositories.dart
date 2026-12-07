@@ -226,23 +226,24 @@ class MockInventoryRepository implements InventoryRepository {
     if (item.quantity < 0 || item.reorderLevel < 0) {
       throw ArgumentError('Stock cannot go below 0.');
     }
+    final name = item.name.trim(), unit = item.unit.trim();
+    if (name.isEmpty || unit.isEmpty) {
+      throw ArgumentError('Name and unit are required.');
+    }
+    final saved = InventoryItem(
+      itemId: item.itemId.isEmpty ? 'inv-${_nextId++}' : item.itemId,
+      name: name,
+      unit: unit,
+      quantity: item.quantity,
+      reorderLevel: item.reorderLevel,
+    );
     if (item.itemId.isEmpty) {
-      if (item.name.trim().isEmpty || item.unit.trim().isEmpty) {
-        throw ArgumentError('Name and unit are required.');
-      }
-      final added = InventoryItem(
-        itemId: 'inv-${_nextId++}',
-        name: item.name.trim(),
-        unit: item.unit.trim(),
-        quantity: item.quantity,
-        reorderLevel: item.reorderLevel,
-      );
-      _items.add(added);
-      return added;
+      _items.add(saved);
+      return saved;
     }
     final i = _items.indexWhere((x) => x.itemId == item.itemId);
     if (i < 0) throw StateError('Item not found.');
-    return _items[i] = item;
+    return _items[i] = saved;
   }
 
   @override

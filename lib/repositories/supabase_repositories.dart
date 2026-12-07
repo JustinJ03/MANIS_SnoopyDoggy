@@ -396,7 +396,7 @@ class SupabaseInventoryRepository implements InventoryRepository {
       throw ArgumentError('Stock cannot go below 0.');
     }
     final name = item.name.trim(), unit = item.unit.trim();
-    if (item.itemId.isEmpty && (name.isEmpty || unit.isEmpty)) {
+    if (name.isEmpty || unit.isEmpty) {
       throw ArgumentError('Name and unit are required.');
     }
     final payload = {

@@ -45,12 +45,59 @@ void main() {
     await tester.tap(find.byTooltip('Edit $base'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Quantity (bottles)'),
+      find.widgetWithText(TextFormField, 'Quantity'),
       '-1',
     );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.text('Cannot be below 0.'), findsOneWidget);
+  });
+
+  testWidgets('editing an item changes its name, unit and numbers', (
+    tester,
+  ) async {
+    await openInventory(tester);
+    await tester.tap(find.byTooltip('Edit $base'));
+    await tester.pumpAndSettle();
+    // Fields start with the current values.
+    expect(find.widgetWithText(TextFormField, base), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Name'),
+      'Base gel',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Unit (e.g. bottle, pack)'),
+      'jar',
+    );
+    await tester.enterText(find.widgetWithText(TextFormField, 'Quantity'), '4');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Reorder level'),
+      '1',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Saved Base gel: 4 jars.'), findsOneWidget);
+    expect(find.text(base), findsNothing);
+    expect(
+      inCard('Base gel', find.text('4 jars · reorder at 1')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('editing rejects a blank name or unit', (tester) async {
+    await openInventory(tester);
+    await tester.tap(find.byTooltip('Edit $base'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Name'), ' ');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Unit (e.g. bottle, pack)'),
+      '',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Required.'), findsNWidgets(2));
   });
 
   testWidgets('Low stock filter shows only low and out-of-stock items', (

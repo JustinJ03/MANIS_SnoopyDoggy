@@ -217,8 +217,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 /// Upper bound for a typed or stepped quantity; catches slips like 1000.
 const maxStock = 999;
 
-/// iOS-style sheet for editing quantity and reorder level; also asks for name
-/// and unit when the item is new (blank itemId).
+/// iOS-style sheet for adding an item (blank itemId) or editing its name,
+/// unit, quantity and reorder level.
 class _EditStockSheet extends StatefulWidget {
   const _EditStockSheet(this.item);
   final InventoryItem item;
@@ -230,8 +230,8 @@ class _EditStockSheet extends StatefulWidget {
 class _EditStockSheetState extends State<_EditStockSheet> {
   final _form = GlobalKey<FormState>();
   late final _isNew = widget.item.itemId.isEmpty;
-  final _name = TextEditingController();
-  final _unit = TextEditingController();
+  late final _name = TextEditingController(text: widget.item.name);
+  late final _unit = TextEditingController(text: widget.item.unit);
   late final _quantity = TextEditingController(text: '${widget.item.quantity}');
   late final _reorder = TextEditingController(
     text: '${widget.item.reorderLevel}',
@@ -259,22 +259,15 @@ class _EditStockSheetState extends State<_EditStockSheet> {
 
   void _done() {
     if (!_form.currentState!.validate()) return;
-    final quantity = int.parse(_quantity.text.trim());
-    final reorderLevel = int.parse(_reorder.text.trim());
     Navigator.pop(
       context,
-      _isNew
-          ? InventoryItem(
-              itemId: '',
-              name: _name.text.trim(),
-              unit: _unit.text.trim(),
-              quantity: quantity,
-              reorderLevel: reorderLevel,
-            )
-          : widget.item.copyWith(
-              quantity: quantity,
-              reorderLevel: reorderLevel,
-            ),
+      InventoryItem(
+        itemId: widget.item.itemId,
+        name: _name.text.trim(),
+        unit: _unit.text.trim(),
+        quantity: int.parse(_quantity.text.trim()),
+        reorderLevel: int.parse(_reorder.text.trim()),
+      ),
     );
   }
 
@@ -290,7 +283,7 @@ class _EditStockSheetState extends State<_EditStockSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             SheetBar(
-              title: _isNew ? 'Add item' : 'Edit stock',
+              title: _isNew ? 'Add item' : 'Edit item',
               doneLabel: 'Save',
               onDone: _done,
             ),
@@ -304,38 +297,28 @@ class _EditStockSheetState extends State<_EditStockSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (_isNew) ...[
-                    TextFormField(
-                      controller: _name,
-                      autofocus: true,
-                      decoration: const InputDecoration(labelText: 'Name'),
-                      textCapitalization: TextCapitalization.sentences,
-                      textInputAction: TextInputAction.next,
-                      validator: _required,
+                  TextFormField(
+                    controller: _name,
+                    autofocus: _isNew,
+                    decoration: const InputDecoration(labelText: 'Name'),
+                    textCapitalization: TextCapitalization.sentences,
+                    textInputAction: TextInputAction.next,
+                    validator: _required,
+                  ),
+                  const SizedBox(height: ManisSpace.s4),
+                  TextFormField(
+                    controller: _unit,
+                    decoration: const InputDecoration(
+                      labelText: 'Unit (e.g. bottle, pack)',
                     ),
-                    const SizedBox(height: ManisSpace.s4),
-                    TextFormField(
-                      controller: _unit,
-                      decoration: const InputDecoration(
-                        labelText: 'Unit (e.g. bottle, pack)',
-                      ),
-                      textInputAction: TextInputAction.next,
-                      validator: _required,
-                    ),
-                  ] else
-                    Text(
-                      widget.item.name,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
+                    textInputAction: TextInputAction.next,
+                    validator: _required,
+                  ),
                   const SizedBox(height: ManisSpace.s4),
                   TextFormField(
                     controller: _quantity,
                     autofocus: !_isNew,
-                    decoration: InputDecoration(
-                      labelText: _isNew
-                          ? 'Quantity'
-                          : 'Quantity (${widget.item.unit}s)',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Quantity'),
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.next,
                     validator: _wholeNumber,

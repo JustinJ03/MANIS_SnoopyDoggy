@@ -43,6 +43,7 @@ const helpTopics = [
     'Stock',
     [
       'Use + and - on Inventory as you open or finish a product.',
+      'Tap the pencil to change an item\'s name, unit, quantity or reorder level.',
       'Low stock filters the items at or below their reorder level.',
     ],
   ),
