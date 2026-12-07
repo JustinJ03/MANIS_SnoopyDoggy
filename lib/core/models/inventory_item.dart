@@ -19,6 +19,23 @@ class InventoryItem {
       ? StockLevel.low
       : StockLevel.inStock;
 
+  /// On-device cache format (NFR-SUS-03), not the API's.
+  Map<String, Object?> toJson() => {
+    'item_id': itemId,
+    'name': name,
+    'unit': unit,
+    'quantity': quantity,
+    'reorder_level': reorderLevel,
+  };
+
+  factory InventoryItem.fromJson(Map<String, dynamic> j) => InventoryItem(
+    itemId: j['item_id'] as String,
+    name: j['name'] as String,
+    unit: j['unit'] as String,
+    quantity: j['quantity'] as int,
+    reorderLevel: j['reorder_level'] as int,
+  );
+
   InventoryItem copyWith({int? quantity, int? reorderLevel}) => InventoryItem(
     itemId: itemId,
     name: name,

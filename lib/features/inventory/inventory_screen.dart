@@ -35,6 +35,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _saving.add(item.itemId));
     try {
+      if (!ref.read(onlineProvider)) {
+        // Queued on the device; sent when the connection returns.
+        ref.read(pendingStockProvider.notifier).add(item);
+        showSnack(
+          messenger,
+          'Saved on this phone: ${item.name}, ${_qty(item)}. '
+          'It syncs when you are back online.',
+        );
+        await ref.read(inventoryProvider.future);
+        return;
+      }
       await ref.read(inventoryRepositoryProvider).save(item);
       showSnack(messenger, 'Saved ${item.name}: ${_qty(item)}.');
       ref.invalidate(inventoryProvider);
@@ -115,14 +126,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     groupValue: _lowOnly,
                     onValueChanged: (v) =>
                         setState(() => _lowOnly = v ?? false),
+                    // Padding lifts each segment to the 48 dp touch target
+                    // (WCAG 2.5.8 / NFR-03); the stock control is 28 dp.
                     children: const {
                       false: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
+                        padding: EdgeInsets.symmetric(vertical: 15),
                         child: Text('All'),
                       ),
                       true: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Text('Low Stock'),
+                        padding: EdgeInsets.symmetric(vertical: 15),
+                        child: Text('Low stock'),
                       ),
                     },
                   ),
@@ -140,7 +153,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 );
               }
               final i = items[n - 1];
-              final can = online && !_saving.contains(i.itemId);
+              // Stock edits work offline (queued); adding items does not.
+              final can = !_saving.contains(i.itemId);
               return Card(
                 child: Padding(
                   padding: const EdgeInsets.all(ManisSpace.s4),

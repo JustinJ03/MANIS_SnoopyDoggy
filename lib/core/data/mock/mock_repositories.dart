@@ -68,6 +68,15 @@ class MockAppointmentRepository implements AppointmentRepository {
   }
 
   @override
+  Future<Appointment> byId(String appointmentId) async {
+    await _wait();
+    return _items.firstWhere(
+      (a) => a.appointmentId == appointmentId,
+      orElse: () => throw StateError('Appointment not found.'),
+    );
+  }
+
+  @override
   Future<bool> hasBookings(String serviceId) async {
     await _wait();
     return _items.any((a) => a.serviceId == serviceId);

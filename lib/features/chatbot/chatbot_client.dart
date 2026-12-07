@@ -103,8 +103,12 @@ class FaqEntry {
   );
 }
 
+/// FR-SUS-01: chat logs grow every day, so they load one page at a time.
+const logPageSize = 50;
+
 abstract interface class BotAdminRepository {
-  Future<List<ChatMessageLog>> fetchLogs();
+  /// The newest [limit] messages, newest first.
+  Future<List<ChatMessageLog>> fetchLogs({int limit = logPageSize});
   Future<void> setMessageFeedback(String messageId, ReplyVerdict feedback);
   Future<List<FaqEntry>> fetchFaqs();
   Future<FaqEntry> saveFaq({
@@ -132,14 +136,15 @@ class SupabaseBotAdminRepository implements BotAdminRepository {
   static const _faqsTable = 'faq_entries';
 
   @override
-  Future<List<ChatMessageLog>> fetchLogs() async {
+  Future<List<ChatMessageLog>> fetchLogs({int limit = logPageSize}) async {
     final rows = await _client
         .from(_messagesTable)
         .select(
           'message_id, customer_id, sender, content, feedback, created_at, '
           'customers(name, whatsapp_phone)',
         )
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(limit);
     return [for (final row in rows) ChatMessageLog.fromJson(row)];
   }
 
@@ -217,10 +222,10 @@ class HttpBotAdminRepository implements BotAdminRepository {
   }
 
   @override
-  Future<List<ChatMessageLog>> fetchLogs() async {
+  Future<List<ChatMessageLog>> fetchLogs({int limit = logPageSize}) async {
     _ensureConfigured();
     final res = await http.get(
-      Uri.parse('$baseUrl/api/v1/bot/logs'),
+      Uri.parse('$baseUrl/api/v1/bot/logs?limit=$limit'),
       headers: _headers,
     );
     if (res.statusCode != 200) {

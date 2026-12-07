@@ -19,6 +19,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
   List<ChatMessageLog> _logs = [];
+  var _logLimit = logPageSize;
   List<FaqEntry> _faqs = [];
   var _loading = true;
   String? _error;
@@ -45,7 +46,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
     });
     final repo = ref.read(botAdminRepositoryProvider);
     try {
-      final results = await Future.wait([repo.fetchLogs(), repo.fetchFaqs()]);
+      final results = await Future.wait([
+        repo.fetchLogs(limit: _logLimit),
+        repo.fetchFaqs(),
+      ]);
       if (!mounted) return;
       setState(() {
         _logs = results[0] as List<ChatMessageLog>;
@@ -58,6 +62,26 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
         _error = 'Could not load bot data:\n$e';
         _loading = false;
       });
+    }
+  }
+
+  /// Fetches one more page; keeps the list on screen while it loads.
+  Future<void> _loadOlder() async {
+    final next = _logLimit + logPageSize;
+    try {
+      final logs = await ref
+          .read(botAdminRepositoryProvider)
+          .fetchLogs(limit: next);
+      if (!mounted) return;
+      setState(() {
+        _logLimit = next;
+        _logs = logs;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Couldn't load older messages.")),
+      );
     }
   }
 
@@ -289,6 +313,8 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen>
                   onFilterChanged: (f) => setState(() => _filter = f),
                   onMark: _markFeedback,
                   onRefresh: _load,
+                  // A full page means older messages may exist.
+                  onLoadMore: _logs.length >= _logLimit ? _loadOlder : null,
                   theme: theme,
                   colors: colors,
                 ),
@@ -312,11 +338,15 @@ class _LogsTab extends StatelessWidget {
     required this.onFilterChanged,
     required this.onMark,
     required this.onRefresh,
+    required this.onLoadMore,
     required this.theme,
     required this.colors,
   });
 
   final List<ChatMessageLog> logs;
+
+  /// Null when every message is already loaded.
+  final VoidCallback? onLoadMore;
   final _LogFilter filter;
   final ValueChanged<_LogFilter> onFilterChanged;
   final Future<void> Function(ChatMessageLog, ReplyVerdict) onMark;
@@ -380,10 +410,18 @@ class _LogsTab extends StatelessWidget {
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.all(ManisSpace.s4),
-                    itemCount: logs.length,
+                    itemCount: logs.length + (onLoadMore == null ? 0 : 1),
                     separatorBuilder: (_, _) =>
                         const SizedBox(height: ManisSpace.s3),
                     itemBuilder: (_, i) {
+                      if (i == logs.length) {
+                        return Center(
+                          child: TextButton(
+                            onPressed: onLoadMore,
+                            child: const Text('Load older messages'),
+                          ),
+                        );
+                      }
                       final log = logs[i];
                       final isBot = log.sender == MessageSender.bot;
                       final isOk = log.feedback == ReplyVerdict.ok;
@@ -394,19 +432,19 @@ class _LogsTab extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              // Wrap, not Row: reflows at 200 % text (NFR-03).
+                              Wrap(
+                                spacing: ManisSpace.s2,
+                                runSpacing: ManisSpace.s1,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Chip(
                                     label: Text(isBot ? 'Bot' : 'Customer'),
                                     visualDensity: VisualDensity.compact,
                                   ),
-                                  const SizedBox(width: ManisSpace.s2),
-                                  Expanded(
-                                    child: Text(
-                                      _customerLabel(log),
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall,
-                                    ),
+                                  Text(
+                                    _customerLabel(log),
+                                    style: theme.textTheme.bodySmall,
                                   ),
                                   Text(
                                     _formatTime(log.createdAt),
@@ -423,8 +461,9 @@ class _LogsTab extends StatelessWidget {
                               ),
                               if (isBot) ...[
                                 const SizedBox(height: ManisSpace.s3),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
+                                Wrap(
+                                  alignment: WrapAlignment.end,
+                                  runSpacing: ManisSpace.s2,
                                   children: [
                                     OutlinedButton.icon(
                                       onPressed: () =>
