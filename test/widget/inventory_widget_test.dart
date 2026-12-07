@@ -76,7 +76,8 @@ void main() {
     testWidgets('the All / Low stock filter is available', (tester) async {
       await _openInventory(tester);
       expect(find.text('All'), findsOneWidget);
-      expect(find.text('Low stock'), findsOneWidget);
+      expect(find.text('Low stock'), findsNWidgets(2));
+      // filter segment + Base coat badge
     });
 
     testWidgets('adding one to a low item brings it back to In stock', (
