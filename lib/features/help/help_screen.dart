@@ -26,7 +26,9 @@ const helpTopics = [
     'Finishing an appointment',
     [
       'Tap the booking on the Schedule to open its details.',
-      'Tap Mark completed. The visit moves to the customer history.',
+      'Tap Mark completed and choose how they paid. MANIS records the sale, '
+          'uses up the stock the service needs, and adds the visit to the '
+          'customer history.',
       'Use Cancel booking if the customer does not come.',
     ],
   ),

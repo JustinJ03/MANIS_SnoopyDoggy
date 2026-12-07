@@ -351,6 +351,30 @@ class SupabaseSalesRepository implements SalesRepository {
         ),
     ];
   }
+
+  @override
+  Future<Sale> record(Sale sale) async {
+    final row = await _client
+        .from('sales')
+        .insert({
+          'appointment_id': sale.appointmentId,
+          // `service_type` holds the service's uuid, as forMonth reads it.
+          'service_type': sale.serviceId,
+          'amount_rm': sale.amountRm,
+          'payment_method': sale.paymentMethod?.label,
+          'paid_at': sale.paidAt.toIso8601String(),
+        })
+        .select('sale_id')
+        .single();
+    return Sale(
+      saleId: row['sale_id'].toString(),
+      appointmentId: sale.appointmentId,
+      serviceId: sale.serviceId,
+      amountRm: sale.amountRm,
+      paymentMethod: sale.paymentMethod,
+      paidAt: sale.paidAt,
+    );
+  }
 }
 
 class SupabaseInventoryRepository implements InventoryRepository {
@@ -389,6 +413,33 @@ class SupabaseInventoryRepository implements InventoryRepository {
               .select()
               .single();
     return _fromJson(row);
+  }
+
+  @override
+  Future<void> deductUsage(String serviceId) async {
+    final usage = await _client
+        .from('service_item_usage')
+        .select('item_id, quantity_used')
+        .eq('service_id', serviceId);
+    if (usage.isEmpty) return;
+    final used = <String, int>{
+      for (final u in usage)
+        u['item_id'].toString(): (u['quantity_used'] as num?)?.toInt() ?? 0,
+    };
+    final items = await _client
+        .from(_table)
+        .select('item_id, quantity')
+        .inFilter('item_id', used.keys.toList());
+    // shortcut: read-then-write per item, so two completions at the same
+    // moment can both read the old quantity; use an RPC if that matters.
+    for (final i in items) {
+      final id = i['item_id'].toString();
+      final left = ((i['quantity'] as num?)?.toInt() ?? 0) - used[id]!;
+      await _client
+          .from(_table)
+          .update({'quantity': left < 0 ? 0 : left})
+          .eq('item_id', id);
+    }
   }
 
   static InventoryItem _fromJson(Map<String, dynamic> j) => InventoryItem(

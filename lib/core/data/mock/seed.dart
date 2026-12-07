@@ -163,6 +163,12 @@ List<Appointment> seedAppointments([DateTime? now]) {
   ];
 }
 
+/// FR-07: each extension set uses one pack of tips.
+const seedUsage = [
+  ServiceItemUsage(serviceId: 'svc-3', itemId: 'inv-6', quantityUsed: 1),
+  ServiceItemUsage(serviceId: 'svc-4', itemId: 'inv-6', quantityUsed: 1),
+];
+
 List<InventoryItem> seedInventory() => const [
   InventoryItem(
     itemId: 'inv-1',

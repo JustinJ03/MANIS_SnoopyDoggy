@@ -35,7 +35,6 @@ class _AppointmentDetailScreenState
     required bool destructive,
     required Future<String> Function() action,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
     final ok = await confirmAction(
       context,
       title: title,
@@ -43,7 +42,12 @@ class _AppointmentDetailScreenState
       confirmLabel: confirmLabel,
       destructive: destructive,
     );
-    if (!ok) return;
+    if (ok) await _save(b, action);
+  }
+
+  Future<void> _save(Booking b, Future<String> Function() action) async {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _saving = true);
     try {
       showSnack(messenger, await action());
@@ -68,22 +72,35 @@ class _AppointmentDetailScreenState
     invalidateBookings(ref, a);
   }
 
-  // shortcut: only the status changes; the `sales` row and stock deduction
-  // (BR-12, FR-07, FR-12) are not written by the app yet. Add them once the
-  // team agrees who records the sale (app, bot or a database trigger).
-  Future<void> _complete(Booking b) => _run(
-    b,
-    title: 'Mark completed?',
-    message:
-        "${b.customer.name}'s ${b.service.name} moves to their visit history.",
-    confirmLabel: 'Mark completed',
-    destructive: false,
-    action: () async {
-      await _move(b, AppointmentStatus.completed);
-      ref.invalidate(monthSalesProvider);
-      return 'Marked completed.';
-    },
-  );
+  /// BR-12: asking how the customer paid doubles as the confirmation.
+  Future<void> _complete(Booking b) async {
+    final method = await showCupertinoModalPopup<PaymentMethod>(
+      context: context,
+      builder: (c) => CupertinoActionSheet(
+        title: const Text('Mark completed: how did they pay?'),
+        message: Text(
+          'Records a ${formatRm(b.service.priceRm)} sale for '
+          '${b.service.name} and deducts the stock it uses.',
+        ),
+        actions: [
+          for (final m in PaymentMethod.values)
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.pop(c, m),
+              child: Text(m.label),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (method == null) return;
+    await _save(b, () async {
+      final sale = await completeBooking(ref, b, method);
+      return 'Completed. ${formatRm(sale.amountRm)} recorded.';
+    });
+  }
 
   Future<void> _cancel(Booking b) => _run(
     b,

@@ -131,8 +131,10 @@ class MockCustomerRepository implements CustomerRepository {
 }
 
 class MockSalesRepository implements SalesRepository {
-  MockSalesRepository([List<Sale>? items]) : _items = items ?? seedSales();
+  MockSalesRepository([List<Sale>? items])
+    : _items = List.of(items ?? seedSales());
   final List<Sale> _items;
+  var _nextId = 100;
 
   @override
   Future<List<Sale>> forMonth(DateTime mytMonth) async {
@@ -141,6 +143,21 @@ class MockSalesRepository implements SalesRepository {
       for (final s in _items)
         if (mytMonthOf(s.paidAt) == mytMonth) s,
     ];
+  }
+
+  @override
+  Future<Sale> record(Sale sale) async {
+    await _wait();
+    final added = Sale(
+      saleId: 'sale-${_nextId++}',
+      appointmentId: sale.appointmentId,
+      serviceId: sale.serviceId,
+      amountRm: sale.amountRm,
+      paymentMethod: sale.paymentMethod,
+      paidAt: sale.paidAt,
+    );
+    _items.add(added);
+    return added;
   }
 }
 
@@ -226,5 +243,17 @@ class MockInventoryRepository implements InventoryRepository {
     final i = _items.indexWhere((x) => x.itemId == item.itemId);
     if (i < 0) throw StateError('Item not found.');
     return _items[i] = item;
+  }
+
+  @override
+  Future<void> deductUsage(String serviceId) async {
+    await _wait();
+    for (final u in seedUsage) {
+      if (u.serviceId != serviceId) continue;
+      final i = _items.indexWhere((x) => x.itemId == u.itemId);
+      if (i < 0) continue; // item deleted since; nothing to deduct
+      final left = _items[i].quantity - u.quantityUsed;
+      _items[i] = _items[i].copyWith(quantity: left < 0 ? 0 : left);
+    }
   }
 }

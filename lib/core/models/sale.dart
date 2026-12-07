@@ -22,3 +22,16 @@ class Sale {
   /// UTC.
   final DateTime paidAt;
 }
+
+/// A row of `public.service_item_usage`: stock one visit of a service uses
+/// (FR-07).
+class ServiceItemUsage {
+  const ServiceItemUsage({
+    required this.serviceId,
+    required this.itemId,
+    required this.quantityUsed,
+  });
+
+  final String serviceId, itemId;
+  final int quantityUsed;
+}

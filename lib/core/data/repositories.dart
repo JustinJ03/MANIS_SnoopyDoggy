@@ -70,6 +70,10 @@ abstract interface class CustomerRepository {
 abstract interface class SalesRepository {
   /// Sales paid in one Malaysia-time month (UI-08). [mytMonth] is the 1st.
   Future<List<Sale>> forMonth(DateTime mytMonth);
+
+  /// Records the payment for a completed appointment (FR-12). The returned
+  /// sale carries the id the database gave it.
+  Future<Sale> record(Sale sale);
 }
 
 abstract interface class ServiceRepository {
@@ -90,6 +94,10 @@ abstract interface class InventoryRepository {
   /// Throws [ArgumentError] for negative quantity or reorder level (AC-07.3),
   /// or a new item without a name or unit.
   Future<InventoryItem> save(InventoryItem item);
+
+  /// FR-07: subtracts the stock one visit of [serviceId] uses
+  /// (`service_item_usage`), never below 0.
+  Future<void> deductUsage(String serviceId);
 }
 
 /// True unless main.dart connected Supabase. In mock mode nothing is saved
@@ -176,6 +184,41 @@ void invalidateBookings(WidgetRef ref, Appointment changed) {
   if (changed.customerId case final id?) {
     ref.invalidate(customerHistoryProvider(id));
   }
+}
+
+/// BR-12 Mark Completed: status to Completed (BR-07), a [Sale] for the
+/// service's price paid by [method] (FR-12), and the service's stock deducted
+/// (FR-07). Visit history (FR-11) is the customer's completed appointments,
+/// so it follows the status. Throws [StateError] when the booking is no
+/// longer Confirmed.
+// shortcut: three requests, not one transaction; a failure after the status
+// change leaves a completed visit without a sale. Move into one Supabase RPC
+// if that happens in practice.
+Future<Sale> completeBooking(
+  WidgetRef ref,
+  Booking b,
+  PaymentMethod method,
+) async {
+  final done = await ref
+      .read(appointmentRepositoryProvider)
+      .changeStatus(b.appointment.appointmentId, AppointmentStatus.completed);
+  invalidateBookings(ref, done);
+  final sale = await ref
+      .read(salesRepositoryProvider)
+      .record(
+        Sale(
+          saleId: '',
+          appointmentId: done.appointmentId,
+          serviceId: b.service.serviceId,
+          amountRm: b.service.priceRm,
+          paymentMethod: method,
+          paidAt: DateTime.now().toUtc(),
+        ),
+      );
+  ref.invalidate(monthSalesProvider(mytMonthOf(sale.paidAt)));
+  await ref.read(inventoryRepositoryProvider).deductUsage(b.service.serviceId);
+  ref.invalidate(inventoryProvider);
+  return sale;
 }
 
 /// Joins appointments with their customers (fetched by id) and the cached
