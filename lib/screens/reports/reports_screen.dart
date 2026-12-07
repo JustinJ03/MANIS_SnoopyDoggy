@@ -1,10 +1,7 @@
-import 'dart:typed_data';
-
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:excel/excel.dart' hide Border, BorderStyle;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../providers/data_providers.dart';
 import '../../models/enums.dart';
@@ -64,82 +61,25 @@ List<ServiceTotal> totalsByServiceType(
   ];
 }
 
-/// FR-13: one month's sales as an .xlsx: every sale (MYT times), then the
-/// BR-10 totals by service type.
-List<int> salesWorkbook(
-  DateTime mytMonth,
-  List<Sale> sales,
-  List<Service> services,
-) {
+/// FR-13: CSV for Excel, one row per sale, MYT dates.
+String salesCsv(List<Sale> sales, List<Service> services) {
   final names = {for (final s in services) s.serviceId: s.name};
   final types = _typeOf(services);
-  final excel = Excel.createExcel();
-  const sheetName = 'Sales';
-  excel.rename(excel.getDefaultSheet()!, sheetName);
-  final sheet = excel[sheetName];
-  TextCellValue t(String s) => TextCellValue(s);
-
-  sheet.appendRow([t('MANIS sales - ${formatMonth(mytMonth)}')]);
-  sheet.appendRow([]);
-  sheet.appendRow([
-    t('Paid at (MYT)'),
-    t('Service'),
-    t('Service type'),
-    t('Amount (RM)'),
-    t('Payment method'),
-  ]);
-  for (final s in [...sales]..sort((a, b) => a.paidAt.compareTo(b.paidAt))) {
-    sheet.appendRow([
-      t(
+  String cell(String v) =>
+      v.contains(RegExp(r'[",\n]')) ? '"${v.replaceAll('"', '""')}"' : v;
+  final lines = [
+    'Paid at (MYT),Service,Service type,Amount (RM),Payment method',
+    for (final s in sales)
+      [
         toMyt(s.paidAt).toIso8601String().substring(0, 16).replaceAll('T', ' '),
-      ),
-      t(names[s.serviceId] ?? 'Other'),
-      t(types[s.serviceId] ?? 'Other'),
-      DoubleCellValue(s.amountRm),
-      t(s.paymentMethod?.label ?? ''),
-    ]);
-  }
-  sheet.appendRow([]);
-  sheet.appendRow([t('Service type'), t('Visits'), t('Revenue (RM)')]);
-  for (final r in totalsByServiceType(sales, services)) {
-    sheet.appendRow([
-      t(r.name),
-      IntCellValue(r.count),
-      DoubleCellValue(r.amountRm),
-    ]);
-  }
-  sheet.appendRow([
-    t('Total'),
-    IntCellValue(sales.length),
-    DoubleCellValue(sales.fold(0.0, (sum, s) => sum + s.amountRm)),
-  ]);
-  return excel.encode()!;
+        names[s.serviceId] ?? 'Other',
+        types[s.serviceId] ?? 'Other',
+        s.amountRm.toStringAsFixed(2),
+        s.paymentMethod?.label ?? '',
+      ].map(cell).join(','),
+  ];
+  return '${lines.join('\n')}\n';
 }
-
-/// Hands a file to the platform share sheet (save to Files, email, WhatsApp).
-/// A provider so tests can capture the file instead of opening the sheet.
-typedef ShareFile = Future<void> Function(
-  Uint8List bytes,
-  String fileName,
-  Rect? origin,
-);
-
-final shareFileProvider = Provider<ShareFile>(
-  (ref) =>
-      (bytes, fileName, origin) => SharePlus.instance.share(
-        ShareParams(
-          files: [
-            XFile.fromData(
-              bytes,
-              mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            ),
-          ],
-          fileNameOverrides: [fileName],
-          // iPad anchors the share popover here.
-          sharePositionOrigin: origin,
-        ),
-      ),
-);
 
 /// UI-08 Sales and reports (from `sales`).
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -155,29 +95,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   void _shift(int months) =>
       setState(() => _month = DateTime.utc(_month.year, _month.month + months));
 
-  Future<void> _export(
-    BuildContext button,
-    List<Sale> sales,
-    List<Service> services,
-  ) async {
+  Future<void> _export(List<Sale> sales, List<Service> services) async {
     final messenger = ScaffoldMessenger.of(context);
-    final box = button.findRenderObject() as RenderBox?;
-    final origin = box == null
-        ? null
-        : box.localToGlobal(Offset.zero) & box.size;
-    final month = '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
-    try {
-      await ref.read(shareFileProvider)(
-        Uint8List.fromList(salesWorkbook(_month, sales, services)),
-        'MANIS-sales-$month.xlsx',
-        origin,
-      );
-    } catch (e) {
-      showSnack(
-        messenger,
-        formatErrorMessage(e, "Couldn't export. Try again."),
-      );
-    }
+    await Clipboard.setData(ClipboardData(text: salesCsv(sales, services)));
+    showSnack(
+      messenger,
+      'Copied ${sales.length} sales as CSV. Paste into Excel.',
+    );
   }
 
   @override
@@ -363,14 +287,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             ),
           ),
       const SizedBox(height: ManisSpace.s4),
-      Builder(
-        builder: (button) => FilledButton.icon(
-          onPressed: sales.isEmpty
-              ? null
-              : () => _export(button, sales, services),
-          icon: const Icon(CupertinoIcons.share),
-          label: const Text('Export to Excel'),
-        ),
+      FilledButton.icon(
+        onPressed: sales.isEmpty ? null : () => _export(sales, services),
+        icon: const Icon(CupertinoIcons.doc_on_clipboard),
+        label: const Text('Export to Excel (copy CSV)'),
       ),
     ];
   }

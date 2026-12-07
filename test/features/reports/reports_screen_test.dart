@@ -1,6 +1,4 @@
-import 'dart:typed_data';
-
-import 'package:excel/excel.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_application_1/repositories/mock/seed.dart';
 import 'package:flutter_application_1/models/enums.dart';
 import 'package:flutter_application_1/models/sale.dart';
@@ -66,22 +64,31 @@ void main() {
     expect(rows.last.amountRm, 10 + 20);
   });
 
-  test('FR-13: workbook lists every sale and the totals by type', () {
-    final bytes = salesWorkbook(DateTime.utc(2026, 11), [
-      _sale('svc-1', 60),
-      _sale('svc-3', 120),
-    ], seedServices());
-    final rows = Excel.decodeBytes(bytes)['Sales'].rows;
-    String? cell(List<Data?> row, int i) => row[i]?.value?.toString();
-    expect(cell(rows.first, 0), 'MANIS sales - November 2026');
-    final gel = rows.firstWhere((r) => cell(r, 1) == 'Gel Manicure');
-    expect(cell(gel, 0), '2026-11-03 08:00');
-    expect(cell(gel, 2), 'Gel');
-    expect(cell(gel, 4), 'Cash');
-    final total = rows.last;
-    expect(cell(total, 0), 'Total');
-    expect(cell(total, 1), '2');
-    expect(num.parse(cell(total, 2)!), 180);
+  test('FR-13: CSV has one row per sale with service and type', () {
+    final csv = salesCsv([_sale('svc-1', 60), _sale('x', 10)], seedServices());
+    expect(csv.split('\n'), [
+      'Paid at (MYT),Service,Service type,Amount (RM),Payment method',
+      '2026-11-03 08:00,Gel Manicure,Gel,60.00,Cash',
+      '2026-11-03 08:00,Other,Other,10.00,Cash', // service not in catalogue
+      '',
+    ]);
+  });
+
+  test('CSV quotes cells that contain commas', () {
+    final services = [
+      const Service(
+        serviceId: 'c',
+        name: 'Gel, French',
+        serviceType: 'Gel',
+        priceRm: 70,
+        durationMax: 90,
+        isActive: true,
+      ),
+    ];
+    expect(
+      salesCsv([_sale('c', 70)], services).split('\n')[1],
+      '2026-11-03 08:00,"Gel, French",Gel,70.00,Cash',
+    );
   });
 
   testWidgets('reports show the month total and service type breakdown', (
@@ -104,32 +111,29 @@ void main() {
     expect(find.text('2 completed'), findsOneWidget);
   });
 
-  testWidgets('Export to Excel shares the month as an .xlsx file', (
-    tester,
-  ) async {
-    (Uint8List, String)? shared;
-    await pumpApp(
-      tester,
-      overrides: [
-        shareFileProvider.overrideWithValue(
-          (bytes, name, _) async => shared = (bytes, name),
-        ),
-      ],
+  testWidgets('Export to Excel copies the month as CSV', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
     );
+    await pumpApp(tester);
     await goTab(tester, 'More');
     await tester.tap(find.text('Sales and reports'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Export to Excel'));
-    await tester.tap(find.text('Export to Excel'));
+    await tester.ensureVisible(find.text('Export to Excel (copy CSV)'));
+    await tester.tap(find.text('Export to Excel (copy CSV)'));
     await tester.pumpAndSettle();
 
-    final (bytes, name) = shared!;
-    final now = DateTime.now();
     expect(
-      name,
-      'MANIS-sales-${now.year}-${now.month.toString().padLeft(2, '0')}.xlsx',
+      find.text('Copied 7 sales as CSV. Paste into Excel.'),
+      findsOneWidget,
     );
-    final rows = Excel.decodeBytes(bytes)['Sales'].rows;
-    expect(rows.last.first?.value.toString(), 'Total');
+    expect(copied!.trim().split('\n'), hasLength(1 + 7));
   });
 }
