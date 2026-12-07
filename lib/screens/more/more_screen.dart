@@ -25,7 +25,7 @@ class MoreScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(CupertinoIcons.chart_bar),
             title: const Text('Sales and reports'),
-            subtitle: const Text('Monthly sales by service'),
+            subtitle: const Text('Monthly sales by type, Excel export'),
             trailing: const Icon(CupertinoIcons.chevron_forward),
             onTap: () => context.go('/more/reports'),
           ),
