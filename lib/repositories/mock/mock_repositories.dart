@@ -271,4 +271,12 @@ class MockInventoryRepository implements InventoryRepository {
       _items[i] = _items[i].copyWith(quantity: left < 0 ? 0 : left);
     }
   }
+
+  @override
+  Future<void> delete(String itemId) async {
+    await _wait();
+    final i = _items.indexWhere((x) => x.itemId == itemId);
+    if (i < 0) throw StateError('Item not found.');
+    _items.removeAt(i);
+  }
 }

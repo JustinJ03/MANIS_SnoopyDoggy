@@ -336,6 +336,18 @@ void main() {
         throwsStateError,
       );
     });
+
+    test('deleting an item removes it from the list', () async {
+      final repo = MockInventoryRepository();
+      await repo.delete('inv-1');
+      final after = await repo.all();
+      expect(after, hasLength(5));
+      expect(after.any((i) => i.itemId == 'inv-1'), isFalse);
+    });
+
+    test('deleting an unknown item throws', () async {
+      expect(MockInventoryRepository().delete('inv-404'), throwsStateError);
+    });
   });
 
   group('AuthRepository (FR-02, BR-14)', () {

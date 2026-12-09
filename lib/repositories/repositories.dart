@@ -105,4 +105,9 @@ abstract interface class InventoryRepository {
   /// FR-07: subtracts the stock one visit of [serviceId] uses
   /// (`service_item_usage`), never below 0.
   Future<void> deductUsage(String serviceId);
+
+  /// Permanently removes [itemId] from `inventory_items` (and any referencing
+  /// `service_item_usage` rows). Throws [StateError] when the item is missing
+  /// in mock storage.
+  Future<void> delete(String itemId);
 }

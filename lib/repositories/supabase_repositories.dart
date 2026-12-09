@@ -443,6 +443,12 @@ class SupabaseInventoryRepository implements InventoryRepository {
     }
   }
 
+  @override
+  Future<void> delete(String itemId) async {
+    await _client.from('service_item_usage').delete().eq('item_id', itemId);
+    await _client.from(_table).delete().eq('item_id', itemId);
+  }
+
   static InventoryItem _fromJson(Map<String, dynamic> j) => InventoryItem(
     itemId: j['item_id'].toString(),
     name: (j['name'] ?? '').toString(),

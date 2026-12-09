@@ -318,6 +318,12 @@ class PendingStock extends Notifier<Map<String, InventoryItem>> {
     _persist();
   }
 
+  void remove(String itemId) {
+    if (!state.containsKey(itemId)) return;
+    state = {...state}..remove(itemId);
+    _persist();
+  }
+
   /// Sends queued edits in order. A network failure stops and keeps the rest
   /// for the next reconnect; an edit the server rejects for good (item
   /// deleted, invalid) is dropped so it cannot block the queue.
