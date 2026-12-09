@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/manis_theme.dart';
 import '../../providers/auth_controller.dart';
+import '../../providers/data_providers.dart';
 import '../../repositories/repositories.dart';
 import 'auth_widgets.dart';
 import 'login_screen.dart' show showNoConnectionAlert, validateEmail;
@@ -102,100 +104,117 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 18),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _form,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const AuthBrandPanel(),
-                    const SizedBox(height: 20),
-                    AuthCard(
-                      children: [
-                        Text(
-                          'Create Account',
-                          style: text.displayMedium?.copyWith(
-                            fontSize: 24,
-                            height: 31 / 24,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Create a new account to get started',
-                          style: text.bodySmall?.copyWith(fontSize: 13),
-                        ),
-                        const SizedBox(height: 13),
-                        LabeledField(
-                          label: 'Name',
-                          hint: 'Enter your name',
-                          controller: _name,
-                          textInputAction: TextInputAction.next,
-                          autofillHints: const [AutofillHints.name],
-                          validator: (v) => (v ?? '').trim().isEmpty
-                              ? 'Enter your name.'
-                              : null,
-                        ),
-                        const SizedBox(height: 13),
-                        LabeledField(
-                          label: 'Email',
-                          hint: 'Enter your email',
-                          controller: _email,
-                          keyboardType: TextInputType.emailAddress,
-                          autofillHints: const [AutofillHints.email],
-                          textInputAction: TextInputAction.next,
-                          validator: validateEmail,
-                        ),
-                        const SizedBox(height: 13),
-                        LabeledField(
-                          label: 'Password',
-                          hint: 'Enter your password',
-                          controller: _password,
-                          obscure: _obscure,
-                          suffix: toggle,
-                          textInputAction: TextInputAction.next,
-                          autofillHints: const [AutofillHints.newPassword],
-                          validator: (v) => (v ?? '').length < 6
-                              ? 'Use at least 6 characters.'
-                              : null,
-                        ),
-                        const SizedBox(height: 13),
-                        LabeledField(
-                          label: 'Confirm Password',
-                          hint: 'Confirm your password',
-                          controller: _confirm,
-                          obscure: _obscure,
-                          autofillHints: const [AutofillHints.newPassword],
-                          validator: (v) => v != _password.text
-                              ? 'Passwords do not match.'
-                              : null,
-                          onSubmitted: (_) => _busy ? null : _submit(),
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 12),
-                          Semantics(
-                            liveRegion: true,
+              child: AutofillGroup(
+                child: Form(
+                  key: _form,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const AuthBrandPanel(),
+                      if (ref.watch(usingMockDataProvider)) ...[
+                        const SizedBox(height: ManisSpace.s3),
+                        Material(
+                          color: ManisColors.of(context).warningSoft,
+                          borderRadius: BorderRadius.circular(8),
+                          child: const Padding(
+                            padding: EdgeInsets.all(ManisSpace.s3),
                             child: Text(
-                              _error!,
-                              style: text.bodyMedium?.copyWith(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
+                              'Demo data: not connected to Supabase, so '
+                              "changes won't be saved. Run with "
+                              '--dart-define-from-file=env.json.',
                             ),
                           ),
-                        ],
-                        const SizedBox(height: 13),
-                        FilledButton(
-                          onPressed: _busy ? null : _submit,
-                          child: _busy
-                              ? Semantics(
-                                  label: 'Creating account',
-                                  child: const CupertinoActivityIndicator(),
-                                )
-                              : const Text('Create account'),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 20),
-                    const CustomerBookingNote(),
-                  ],
+                      const SizedBox(height: 20),
+                      AuthCard(
+                        children: [
+                          Text(
+                            'Create Account',
+                            style: text.displayMedium?.copyWith(
+                              fontSize: 24,
+                              height: 31 / 24,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Create a new account to get started',
+                            style: text.bodySmall?.copyWith(fontSize: 13),
+                          ),
+                          const SizedBox(height: 13),
+                          LabeledField(
+                            label: 'Name',
+                            hint: 'Enter your name',
+                            controller: _name,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.name],
+                            validator: (v) => (v ?? '').trim().isEmpty
+                                ? 'Enter your name.'
+                                : null,
+                          ),
+                          const SizedBox(height: 13),
+                          LabeledField(
+                            label: 'Email',
+                            hint: 'Enter your email',
+                            controller: _email,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
+                            textInputAction: TextInputAction.next,
+                            validator: validateEmail,
+                          ),
+                          const SizedBox(height: 13),
+                          LabeledField(
+                            label: 'Password',
+                            hint: 'Enter your password',
+                            controller: _password,
+                            obscure: _obscure,
+                            suffix: toggle,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.newPassword],
+                            validator: (v) => (v ?? '').length < 6
+                                ? 'Use at least 6 characters.'
+                                : null,
+                          ),
+                          const SizedBox(height: 13),
+                          LabeledField(
+                            label: 'Confirm Password',
+                            hint: 'Confirm your password',
+                            controller: _confirm,
+                            obscure: _obscure,
+                            autofillHints: const [AutofillHints.newPassword],
+                            validator: (v) => v != _password.text
+                                ? 'Passwords do not match.'
+                                : null,
+                            onSubmitted: (_) => _busy ? null : _submit(),
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 12),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _error!,
+                                style: text.bodyMedium?.copyWith(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 13),
+                          FilledButton(
+                            onPressed: _busy ? null : _submit,
+                            child: _busy
+                                ? Semantics(
+                                    label: 'Creating account',
+                                    child: const CupertinoActivityIndicator(),
+                                  )
+                                : const Text('Create account'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const CustomerBookingNote(),
+                    ],
+                  ),
                 ),
               ),
             ),
