@@ -67,6 +67,23 @@ final dayBookingsProvider = FutureProvider.family<List<Booking>, DateTime>(
   ),
 );
 
+/// One Mon–Sun MYT week's bookings in startAt order (UI-02_A List view).
+/// Key: `mondayOfWeek(mytDay)`. Only watched when the owner switches to List.
+final weekBookingsProvider = FutureProvider.family<List<Booking>, DateTime>((
+  ref,
+  mondayMyt,
+) async {
+  final repo = ref.watch(appointmentRepositoryProvider);
+  final days = await [
+    for (var i = 0; i < 7; i++) repo.forDay(mondayMyt.add(Duration(days: i))),
+  ].wait;
+  return _bookings(
+    ref,
+    'bookings:week:${mondayMyt.toIso8601String()}',
+    Future.value([for (final d in days) ...d]),
+  );
+});
+
 /// Booking and cancellation requests in startAt order (UI-03, tab badge).
 final pendingBookingsProvider = FutureProvider<List<Booking>>(
   (ref) => _bookings(
@@ -90,28 +107,31 @@ final bookingProvider = FutureProvider.family<Booking, String>(
 
 /// After an appointment changes: refresh every list that shows it.
 void invalidateBookings(WidgetRef ref, Appointment changed) {
+  final day = mytDayOf(changed.startAt);
   ref
     ..invalidate(pendingBookingsProvider)
-    ..invalidate(dayBookingsProvider(mytDayOf(changed.startAt)))
+    ..invalidate(dayBookingsProvider(day))
+    ..invalidate(weekBookingsProvider(mondayOfWeek(day)))
     ..invalidate(bookingProvider(changed.appointmentId));
   if (changed.customerId case final id?) {
     ref.invalidate(customerHistoryProvider(id));
   }
 }
 
-/// BR-12 Mark Completed: status to Completed (BR-07), a [Sale] for the
-/// service's price paid by [method] (FR-12), and the service's stock deducted
-/// (FR-07). Visit history (FR-11) is the customer's completed appointments,
-/// so it follows the status. Throws [StateError] when the booking is no
-/// longer Confirmed.
+/// BR-12 Mark Completed: status to Completed (BR-07), a [Sale] for [amountRm]
+/// (defaults to the service's price) paid by [method] (FR-12), and the
+/// service's stock deducted (FR-07). Visit history (FR-11) is the customer's
+/// completed appointments, so it follows the status. Throws [StateError] when
+/// the booking is no longer Confirmed.
 // shortcut: three requests, not one transaction; a failure after the status
 // change leaves a completed visit without a sale. Move into one Supabase RPC
 // if that happens in practice.
 Future<Sale> completeBooking(
   WidgetRef ref,
   Booking b,
-  PaymentMethod method,
-) async {
+  PaymentMethod method, {
+  double? amountRm,
+}) async {
   final done = await ref
       .read(appointmentRepositoryProvider)
       .changeStatus(b.appointment.appointmentId, AppointmentStatus.completed);
@@ -123,7 +143,7 @@ Future<Sale> completeBooking(
           saleId: '',
           appointmentId: done.appointmentId,
           serviceId: b.service.serviceId,
-          amountRm: b.service.priceRm,
+          amountRm: amountRm ?? b.service.priceRm,
           paymentMethod: method,
           paidAt: DateTime.now().toUtc(),
         ),
@@ -241,6 +261,7 @@ void invalidateAllData(Ref ref) => ref
   ..invalidate(customerProvider)
   ..invalidate(customerHistoryProvider)
   ..invalidate(dayBookingsProvider)
+  ..invalidate(weekBookingsProvider)
   ..invalidate(pendingBookingsProvider)
   ..invalidate(bookingProvider)
   ..invalidate(inventoryProvider)

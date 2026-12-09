@@ -100,7 +100,7 @@ void main() {
       await pumpApp(tester);
       await tester.tap(find.text('Aina Sofea'));
       await tester.pumpAndSettle();
-      expect(find.text('Appointment'), findsOneWidget);
+      expect(find.text('Appointment detail'), findsOneWidget);
     });
   });
 }
