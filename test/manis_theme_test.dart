@@ -40,6 +40,15 @@ void main() {
     });
   }
 
+  test('light palette matches the Figma hi-fi wireframes', () {
+    const c = ManisColors.light;
+    expect(c.surface, const Color(0xFFFFF9FA));
+    expect(c.ink, const Color(0xFF2B2228));
+    expect(c.action, const Color(0xFF71384F));
+    expect(c.line, const Color(0xFFE9DCE3));
+    expect(c.blushSoft, const Color(0xFFF5EAF0));
+  });
+
   test('theme builds for both brightnesses', () {
     expect(
       manisTheme(Brightness.light).colorScheme.primary,
@@ -56,10 +65,10 @@ void main() {
   ) async {
     final manifest = await rootBundle.loadString('FontManifest.json');
     for (final asset in [
-      'assets/fonts/DMSans-Regular.ttf',
-      'assets/fonts/DMSans-Medium.ttf',
-      'assets/fonts/DMSans-SemiBold.ttf',
-      'assets/fonts/DMSerifDisplay-Regular.ttf',
+      'assets/fonts/Inter-Regular.otf',
+      'assets/fonts/Inter-Medium.otf',
+      'assets/fonts/Inter-SemiBold.otf',
+      'assets/fonts/Inter-Bold.otf',
     ]) {
       expect(manifest, contains(asset));
       expect((await rootBundle.load(asset)).lengthInBytes, greaterThan(0));
@@ -68,7 +77,8 @@ void main() {
 
   test('input and label roles stay on the token scale', () {
     final t = manisTheme(Brightness.light).textTheme;
-    expect(t.bodyLarge?.fontFamily, 'DM Sans');
+    expect(t.bodyLarge?.fontFamily, 'Inter');
+    expect(t.displayMedium?.fontFamily, 'Inter');
     expect(t.bodyLarge?.letterSpacing, 0);
     expect(t.labelMedium?.fontSize, 12);
     expect(t.labelMedium?.letterSpacing, 0);

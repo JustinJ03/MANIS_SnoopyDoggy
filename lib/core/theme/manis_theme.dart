@@ -30,25 +30,25 @@ class ManisColors {
   final Color success, successSoft, warning, warningSoft, danger, dangerSoft;
 
   static const light = ManisColors(
-    surface: Color(0xFFFAF6F3),
+    surface: Color(0xFFFFF9FA),
     surfaceRaised: Color(0xFFFFFFFF),
-    ink: Color(0xFF2B1A21),
-    inkMuted: Color(0xFF6B5A60),
-    line: Color(0xFFECE2DF),
-    lineStrong: Color(0xFF94838A),
-    blush: Color(0xFFF6C9D8),
-    inkOnBlush: Color(0xFF2B1A21),
-    blushSoft: Color(0xFFFBE4EC),
-    action: Color(0xFF2B1A21),
+    ink: Color(0xFF2B2228),
+    inkMuted: Color(0xFF65545F),
+    line: Color(0xFFE9DCE3),
+    lineStrong: Color(0xFF8A7683),
+    blush: Color(0xFFEFD5E2),
+    inkOnBlush: Color(0xFF2B2228),
+    blushSoft: Color(0xFFF5EAF0),
+    action: Color(0xFF71384F),
     onAction: Color(0xFFFFFFFF),
-    wine: Color(0xFF6E1F36),
-    rose: Color(0xFFC0395F),
-    success: Color(0xFF2E6A4C),
-    successSoft: Color(0xFFE3F1E9),
-    warning: Color(0xFF8A5300),
-    warningSoft: Color(0xFFFBEFD9),
-    danger: Color(0xFFA32639),
-    dangerSoft: Color(0xFFFBE3E6),
+    wine: Color(0xFF59243D),
+    rose: Color(0xFFA0476B),
+    success: Color(0xFF245B42),
+    successSoft: Color(0xFFE3F0E8),
+    warning: Color(0xFF794B18),
+    warningSoft: Color(0xFFF8E9D1),
+    danger: Color(0xFF882D3E),
+    dangerSoft: Color(0xFFFBE1E2),
   );
 
   static const dark = ManisColors(
@@ -87,12 +87,10 @@ abstract final class ManisRadius {
   static const sm = 12.0, md = 16.0, lg = 28.0, pill = 999.0;
 }
 
-// Bundled in assets/fonts (DM Sans 400/500/600, DM Serif Display 400) and
-// declared in pubspec.yaml under these family names.
-const _sans = 'DM Sans';
-const _serif = 'DM Serif Display';
-// No tabular figures: DM Sans's tnum also widens colons and spaces, which
-// turns "10:00 AM" into "10 : 00  AM".
+// Inter 400/500/600/700 is bundled in assets/fonts and declared in
+// pubspec.yaml; the Figma hi-fi wireframes use it for every text role.
+const _sans = 'Inter';
+const _serif = _sans; // titles are Inter Bold, not a serif display face
 
 ThemeData manisTheme(Brightness brightness) {
   final c = brightness == Brightness.dark
@@ -152,14 +150,13 @@ ThemeData manisTheme(Brightness brightness) {
     ),
     textTheme: TextTheme(
       displayMedium: t(
-        40,
-        42,
-        FontWeight.w400,
+        29,
+        38,
+        FontWeight.w700,
         family: _serif,
-        spacing: -0.4,
-      ), // display
-      headlineSmall: t(28, 32, FontWeight.w400, family: _serif), // title
-      titleLarge: t(24, 28, FontWeight.w400, family: _serif), // price
+      ), // display / screen title
+      headlineSmall: t(23, 30, FontWeight.w600, family: _serif), // app bar
+      titleLarge: t(24, 28, FontWeight.w700, family: _serif), // price
       titleSmall: t(15, 20, FontWeight.w600), // heading
       // Text fields, list and switch rows. Without it Material's default
       // (16/24, +0.5 tracking) applies, off the token scale.
@@ -169,13 +166,28 @@ ThemeData manisTheme(Brightness brightness) {
       // Status labels and tab labels; caption size at label weight.
       labelMedium: t(12, 16, FontWeight.w500), // label-sm
       bodySmall: t(12, 16, FontWeight.w400, color: c.inkMuted), // caption
-      labelSmall: t(11, 14, FontWeight.w500, spacing: 2.64), // overline, 0.24em
+      // Eyebrow, e.g. "BY.CASHLYN / SALON SCHEDULE": 10/13 bold, 1.3 tracking.
+      labelSmall: t(10, 13, FontWeight.w700, spacing: 1.3, color: c.action),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: c.surface,
       foregroundColor: c.ink,
       elevation: 0,
       scrolledUnderElevation: 0,
+      titleTextStyle: t(23, 30, FontWeight.w600),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: c.surfaceRaised,
+      indicatorColor: c.blushSoft,
+      surfaceTintColor: Colors.transparent,
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => t(
+          11,
+          14,
+          s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
+          color: s.contains(WidgetState.selected) ? c.action : c.inkMuted,
+        ),
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

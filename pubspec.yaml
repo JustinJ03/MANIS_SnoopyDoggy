@@ -68,16 +68,15 @@ flutter:
 
   # Brand faces from the MANIS design tokens (SIL OFL, licences in assets/fonts).
   fonts:
-    - family: DM Sans
+    - family: Inter
       fonts:
-        - asset: assets/fonts/DMSans-Regular.ttf
-        - asset: assets/fonts/DMSans-Medium.ttf
+        - asset: assets/fonts/Inter-Regular.otf
+        - asset: assets/fonts/Inter-Medium.otf
           weight: 500
-        - asset: assets/fonts/DMSans-SemiBold.ttf
+        - asset: assets/fonts/Inter-SemiBold.otf
           weight: 600
-    - family: DM Serif Display
-      fonts:
-        - asset: assets/fonts/DMSerifDisplay-Regular.ttf
+        - asset: assets/fonts/Inter-Bold.otf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:
