@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
-import 'package:flutter_application_1/core/data/offline.dart';
-import 'package:flutter_application_1/core/data/repositories.dart';
-import 'package:flutter_application_1/core/models/inventory_item.dart';
+import 'package:flutter_application_1/repositories/mock/mock_repositories.dart';
+import 'package:flutter_application_1/services/offline.dart';
+import 'package:flutter_application_1/providers/data_providers.dart';
+import 'package:flutter_application_1/models/inventory_item.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

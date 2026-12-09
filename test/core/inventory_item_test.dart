@@ -1,6 +1,6 @@
-import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
-import 'package:flutter_application_1/core/models/enums.dart';
-import 'package:flutter_application_1/core/models/inventory_item.dart';
+import 'package:flutter_application_1/repositories/mock/mock_repositories.dart';
+import 'package:flutter_application_1/models/enums.dart';
+import 'package:flutter_application_1/models/inventory_item.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

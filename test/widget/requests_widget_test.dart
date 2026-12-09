@@ -1,5 +1,5 @@
 import 'package:flutter_application_1/core/utils/formatters.dart';
-import 'package:flutter_application_1/features/requests/requests_screen.dart';
+import 'package:flutter_application_1/screens/requests/requests_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers.dart';

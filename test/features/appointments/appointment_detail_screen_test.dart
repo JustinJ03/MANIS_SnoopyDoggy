@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../helpers.dart';
 
@@ -19,15 +21,15 @@ void main() {
     expect(find.text('Gel Manicure'), findsOneWidget);
   });
 
-  testWidgets('Mark completed closes the booking; the visit shows in history', (
-    tester,
-  ) async {
+  testWidgets('BR-12: Mark completed records the sale, deducts stock, '
+      'adds history', (tester) async {
     await openDetail(tester, 'Nurul Izzah');
     await tester.tap(find.text('Mark completed'));
     await tester.pumpAndSettle();
-    await tapAlert(tester, 'Mark completed');
+    await tester.tap(find.text('Cash'));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Marked completed.'), findsOneWidget);
+    expect(find.text('Completed. RM 120.00 recorded.'), findsOneWidget);
     expect(find.text('Completed'), findsOneWidget);
     expect(find.text('Mark completed'), findsNothing);
     expect(find.text('Cancel booking'), findsNothing);
@@ -36,6 +38,26 @@ void main() {
     await tester.tap(find.text('Nurul Izzah'));
     await tester.pumpAndSettle();
     expect(find.text('Acrylic Extensions'), findsWidgets);
+
+    // FR-07: one pack of tips used.
+    await goTab(tester, 'Inventory');
+    expect(find.text('5 packs · reorder at 2'), findsOneWidget);
+
+    // FR-12: the sale is in this month's report (seeded RM 570 + RM 120).
+    GoRouter.of(tester.element(find.byType(Scaffold).first))
+        .go('/more/reports');
+    await tester.pumpAndSettle();
+    expect(find.text('RM 690.00'), findsOneWidget);
+  });
+
+  testWidgets('cancelling the payment sheet changes nothing', (tester) async {
+    await openDetail(tester, 'Nurul Izzah');
+    await tester.tap(find.text('Mark completed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Mark completed'), findsOneWidget);
   });
 
   testWidgets('pending booking can be cancelled but not completed', (

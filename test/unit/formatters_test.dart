@@ -1,5 +1,5 @@
 import 'package:flutter_application_1/core/utils/formatters.dart';
-import 'package:flutter_application_1/core/widgets/readable.dart';
+import 'package:flutter_application_1/widgets/readable.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

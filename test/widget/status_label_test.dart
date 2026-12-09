@@ -1,7 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter_application_1/core/models/enums.dart';
-import 'package:flutter_application_1/core/widgets/status_label.dart';
-import 'package:flutter_application_1/theme/manis_theme.dart';
+import 'package:flutter_application_1/models/enums.dart';
+import 'package:flutter_application_1/widgets/status_label.dart';
+import 'package:flutter_application_1/core/theme/manis_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

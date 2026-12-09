@@ -1,8 +1,8 @@
-import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
-import 'package:flutter_application_1/core/data/mock/seed.dart';
-import 'package:flutter_application_1/core/data/repositories.dart';
-import 'package:flutter_application_1/core/models/appointment.dart';
-import 'package:flutter_application_1/core/models/enums.dart';
+import 'package:flutter_application_1/repositories/mock/mock_repositories.dart';
+import 'package:flutter_application_1/repositories/mock/seed.dart';
+import 'package:flutter_application_1/providers/data_providers.dart';
+import 'package:flutter_application_1/models/appointment.dart';
+import 'package:flutter_application_1/models/enums.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

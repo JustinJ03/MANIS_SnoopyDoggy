@@ -1,7 +1,9 @@
-import 'package:flutter_application_1/core/data/mock/seed.dart';
-import 'package:flutter_application_1/core/models/enums.dart';
-import 'package:flutter_application_1/core/models/sale.dart';
-import 'package:flutter_application_1/features/reports/reports_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_application_1/repositories/mock/seed.dart';
+import 'package:flutter_application_1/models/enums.dart';
+import 'package:flutter_application_1/models/sale.dart';
+import 'package:flutter_application_1/models/service.dart';
+import 'package:flutter_application_1/screens/reports/reports_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers.dart';
@@ -16,9 +18,8 @@ Sale _sale(String service, double rm) => Sale(
 );
 
 void main() {
-  test('totals group by service, largest first, tail folded into Other', () {
-    final services = seedServices();
-    final rows = totalsByService([
+  test('BR-10: totals group by service type, largest first, unknown last', () {
+    final rows = totalsByServiceType([
       _sale('svc-1', 60),
       _sale('svc-1', 60),
       _sale('svc-1', 60),
@@ -28,25 +29,69 @@ void main() {
       _sale('svc-5', 90),
       _sale('svc-6', 75),
       _sale('gone', 50),
+    ], seedServices());
+    expect(rows.map((r) => (r.name, r.amountRm, r.count)), [
+      ('Gel', 250.0, 4),
+      ('Extensions', 230.0, 2),
+      ('Nail art', 165.0, 2),
+      ('Other', 50.0, 1), // service no longer in the catalogue
+    ]);
+  });
+
+  test('more than five types fold the smallest into Other', () {
+    final services = [
+      for (var i = 1; i <= 7; i++)
+        Service(
+          serviceId: 's$i',
+          name: 'S$i',
+          serviceType: 'Type $i',
+          priceRm: 10,
+          durationMax: 60,
+          isActive: true,
+        ),
+    ];
+    final rows = totalsByServiceType([
+      for (var i = 1; i <= 7; i++) _sale('s$i', i * 10.0),
     ], services);
     expect(rows.map((r) => r.name), [
-      'Gel Manicure',
-      'Acrylic Extensions',
-      'Polygel Extensions',
-      services.firstWhere((s) => s.serviceId == 'svc-5').name,
-      services.firstWhere((s) => s.serviceId == 'svc-6').name,
+      'Type 7',
+      'Type 6',
+      'Type 5',
+      'Type 4',
+      'Type 3',
       'Other',
     ]);
-    expect(rows.first.count, 3);
-    expect(rows.last.amountRm, 70 + 50); // Gel Pedicure + unknown service
+    expect(rows.last.amountRm, 10 + 20);
+  });
+
+  test('FR-13: CSV has one row per sale with service and type', () {
+    final csv = salesCsv([_sale('svc-1', 60), _sale('x', 10)], seedServices());
+    expect(csv.split('\n'), [
+      'Paid at (MYT),Service,Service type,Amount (RM),Payment method',
+      '2026-11-03 08:00,Gel Manicure,Gel,60.00,Cash',
+      '2026-11-03 08:00,Other,Other,10.00,Cash', // service not in catalogue
+      '',
+    ]);
   });
 
   test('CSV quotes cells that contain commas', () {
-    final csv = salesCsv([_sale('x', 10)], const []);
-    expect(csv.split('\n')[1], '2026-11-03 08:00,Other,10.00,Cash');
+    final services = [
+      const Service(
+        serviceId: 'c',
+        name: 'Gel, French',
+        serviceType: 'Gel',
+        priceRm: 70,
+        durationMax: 90,
+        isActive: true,
+      ),
+    ];
+    expect(
+      salesCsv([_sale('c', 70)], services).split('\n')[1],
+      '2026-11-03 08:00,"Gel, French",Gel,70.00,Cash',
+    );
   });
 
-  testWidgets('reports show the month total and service breakdown', (
+  testWidgets('reports show the month total and service type breakdown', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -57,12 +102,38 @@ void main() {
     // Seeded this month: 60+120+60+90+70+110+60.
     expect(find.text('RM 570.00'), findsOneWidget);
     expect(find.text('7 completed'), findsOneWidget);
-    expect(find.text('Gel Manicure'), findsOneWidget);
-    expect(find.text('RM 180.00 · 32%'), findsOneWidget);
+    expect(find.text('Gel'), findsOneWidget);
+    expect(find.text('RM 250.00 · 44%'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
     expect(find.text('RM 180.00'), findsOneWidget);
     expect(find.text('2 completed'), findsOneWidget);
+  });
+
+  testWidgets('Export to Excel copies the month as CSV', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    await pumpApp(tester);
+    await goTab(tester, 'More');
+    await tester.tap(find.text('Sales and reports'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Export to Excel (copy CSV)'));
+    await tester.tap(find.text('Export to Excel (copy CSV)'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Copied 7 sales as CSV. Paste into Excel.'),
+      findsOneWidget,
+    );
+    expect(copied!.trim().split('\n'), hasLength(1 + 7));
   });
 }

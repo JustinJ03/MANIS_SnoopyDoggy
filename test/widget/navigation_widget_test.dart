@@ -1,4 +1,4 @@
-import 'package:flutter_application_1/core/data/mock/seed.dart';
+import 'package:flutter_application_1/repositories/mock/seed.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -1,8 +1,8 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter_application_1/core/widgets/async_view.dart';
-import 'package:flutter_application_1/core/widgets/confirm_dialog.dart';
-import 'package:flutter_application_1/core/widgets/readable.dart';
-import 'package:flutter_application_1/theme/manis_theme.dart';
+import 'package:flutter_application_1/widgets/async_view.dart';
+import 'package:flutter_application_1/widgets/confirm_dialog.dart';
+import 'package:flutter_application_1/widgets/readable.dart';
+import 'package:flutter_application_1/core/theme/manis_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
