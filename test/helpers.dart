@@ -45,6 +45,12 @@ Future<void> pumpApp(
   await tester.pumpAndSettle();
 }
 
+/// From the Welcome screen, opens Login.
+Future<void> openLogin(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
+  await tester.pumpAndSettle();
+}
+
 /// Taps a bottom-navigation destination.
 Future<void> goTab(WidgetTester tester, String label) async {
   await tester.tap(

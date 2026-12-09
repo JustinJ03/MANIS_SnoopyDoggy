@@ -5,7 +5,12 @@ import '../models/inventory_item.dart';
 import '../models/sale.dart';
 import '../models/service.dart';
 
-enum AuthFailureKind { invalidCredentials, connection }
+enum AuthFailureKind {
+  invalidCredentials,
+  connection,
+  emailTaken,
+  weakPassword,
+}
 
 class AuthFailure implements Exception {
   const AuthFailure(this.kind);
@@ -17,6 +22,15 @@ abstract interface class AuthRepository {
 
   /// Throws [AuthFailure].
   Future<void> signIn(String email, String password);
+
+  /// Creates an owner account (Figma UI-01 Create account). Returns true when
+  /// a session exists afterwards; false when email confirmation is pending.
+  /// Throws [AuthFailure].
+  Future<bool> signUp({
+    required String name,
+    required String email,
+    required String password,
+  });
   Future<void> signOut();
 }
 

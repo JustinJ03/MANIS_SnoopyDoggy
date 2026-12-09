@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../screens/appointments/appointment_detail_screen.dart';
 import '../providers/auth_controller.dart';
 import '../screens/auth/login_screen.dart';
+import '../screens/auth/signup_screen.dart';
+import '../screens/auth/welcome_screen.dart';
 import '../screens/chatbot/chatbot_screen.dart';
 import '../screens/customers/customer_detail_screen.dart';
 import '../screens/customers/customers_screen.dart';
@@ -34,12 +36,18 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/schedule',
     refreshListenable: signedIn,
     redirect: (_, state) {
-      final atLogin = state.matchedLocation == '/login';
-      if (!signedIn.value) return atLogin ? null : '/login';
-      return atLogin ? '/schedule' : null;
+      final atAuth = const {
+        '/welcome',
+        '/login',
+        '/signup',
+      }.contains(state.matchedLocation);
+      if (!signedIn.value) return atAuth ? null : '/welcome';
+      return atAuth ? '/schedule' : null;
     },
     routes: [
+      page('/welcome', const WelcomeScreen()),
       page('/login', const LoginScreen()),
+      page('/signup', const SignUpScreen()),
       GoRoute(
         path: '/appointments/:id',
         builder: (_, s) =>

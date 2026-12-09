@@ -24,11 +24,11 @@ class _FailingAppointments extends MockAppointmentRepository {
 
 Future<void> _logIn(WidgetTester tester) async {
   await tester.enterText(
-    find.widgetWithText(TextFormField, 'Email'),
+    find.widgetWithText(TextFormField, 'Enter your email'),
     mockOwnerEmail,
   );
   await tester.enterText(
-    find.widgetWithText(TextFormField, 'Password'),
+    find.widgetWithText(TextFormField, 'Enter your password'),
     mockOwnerPassword,
   );
   await tester.tap(find.text('Log in'));
@@ -51,6 +51,7 @@ void main() {
   testWidgets('owner journey: log in, confirm a request, see it on Schedule, '
       'log out', (tester) async {
     await pumpApp(tester, signedIn: false);
+    await openLogin(tester);
     await _logIn(tester);
     expect(find.text('2 of 5 slots free'), findsOneWidget);
     expect(inCard('Tan Mei Ling', find.text('Pending')), findsOneWidget);
@@ -199,12 +200,13 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, signedIn: false);
+    await openLogin(tester);
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Email'),
+      find.widgetWithText(TextFormField, 'Enter your email'),
       mockOwnerEmail,
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Password'),
+      find.widgetWithText(TextFormField, 'Enter your password'),
       'wrong',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));

@@ -15,6 +15,23 @@ class AuthController extends Notifier<bool> {
     state = true;
   }
 
+  /// Returns true when signed in straight away (no email confirmation).
+  /// Throws [AuthFailure].
+  Future<bool> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final ok = await ref
+        .read(authRepositoryProvider)
+        .signUp(name: name, email: email, password: password);
+    if (ok) {
+      invalidateAllData(ref);
+      state = true;
+    }
+    return ok;
+  }
+
   Future<void> signOut() async {
     await ref.read(authRepositoryProvider).signOut();
     invalidateAllData(ref);

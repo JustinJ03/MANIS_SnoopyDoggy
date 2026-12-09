@@ -32,6 +32,20 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<bool> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    await _wait();
+    if (email.toLowerCase() == mockOwnerEmail) {
+      throw const AuthFailure(AuthFailureKind.emailTaken);
+    }
+    signedIn = true;
+    return true;
+  }
+
+  @override
   Future<void> signOut() async => signedIn = false;
 }
 
