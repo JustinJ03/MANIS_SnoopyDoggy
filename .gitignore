@@ -60,3 +60,46 @@ env.json
 
 # TSPi team workbook (kept locally, not in the repo)
 /TSPi_Workbook_*.xlsx
+
+# Local agent/session files and docs (kept out of the team repo)
+/handoff.md
+/task.md
+/.gemini/
+/.agents/
+/.agent/
+/.cursor/
+/.codex/
+/.aider*
+/CLAUDE.md
+/GEMINI.md
+/AGENTS.md
+/docs/superpowers/
+
+# Secrets and credentials (keep *.example files tracked)
+.env
+.env.*
+!.env.example
+env.*.json
+!env.example.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+**/android/key.properties
+**/android/app/google-services.json
+**/ios/Runner/GoogleService-Info.plist
+**/macos/Runner/GoogleService-Info.plist
+firebase-adminsdk*.json
+service-account*.json
+serviceAccount*.json
+credentials*.json
+.firebase/
+.supabase/
+supabase/.temp/
+supabase/.branches/
+ngrok.yml
+*.sqlite
+*.db
