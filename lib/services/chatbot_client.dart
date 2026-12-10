@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../providers/data_providers.dart' show usingMockDataProvider;
+
 const _chatbotUrl = String.fromEnvironment('CHATBOT_URL');
 
 enum ReplyVerdict { unreviewed, ok, wrong }
@@ -123,8 +125,103 @@ final botAdminRepositoryProvider = Provider<BotAdminRepository>((ref) {
   if (_chatbotUrl.isNotEmpty) {
     return HttpBotAdminRepository(baseUrl: _chatbotUrl);
   }
+  if (ref.watch(usingMockDataProvider)) {
+    return MockBotAdminRepository();
+  }
   return SupabaseBotAdminRepository(Supabase.instance.client);
 });
+
+/// In-memory demo fallback used when running without Supabase or CHATBOT_URL.
+class MockBotAdminRepository implements BotAdminRepository {
+  final List<ChatMessageLog> _logs = [
+    ChatMessageLog(
+      messageId: 'mock-msg-2',
+      customerId: 'cus-1',
+      customerName: 'Aina Sofea',
+      whatsappPhone: '+60123456789',
+      sender: MessageSender.bot,
+      content:
+          'A RM15 deposit via Touch ’n Go eWallet confirms your appointment.',
+      createdAt: DateTime.now().toUtc().subtract(const Duration(minutes: 10)),
+    ),
+    ChatMessageLog(
+      messageId: 'mock-msg-1',
+      customerId: 'cus-1',
+      customerName: 'Aina Sofea',
+      whatsappPhone: '+60123456789',
+      sender: MessageSender.customer,
+      content: 'Hi, how do I confirm my booking?',
+      createdAt: DateTime.now().toUtc().subtract(const Duration(minutes: 12)),
+    ),
+  ];
+
+  final List<FaqEntry> _faqs = [
+    FaqEntry(
+      id: 'mock-faq-1',
+      question: 'How do I pay the RM15 booking deposit?',
+      answer: 'Transfer RM15 via Touch ’n Go eWallet so the salon can confirm your slot.',
+      updatedAt: DateTime.now().toUtc(),
+    ),
+  ];
+
+  var _nextId = 2;
+
+  @override
+  Future<List<ChatMessageLog>> fetchLogs({int limit = logPageSize}) async =>
+      _logs.take(limit).toList();
+
+  @override
+  Future<void> setMessageFeedback(
+    String messageId,
+    ReplyVerdict feedback,
+  ) async {
+    for (var i = 0; i < _logs.length; i++) {
+      if (_logs[i].messageId == messageId) {
+        _logs[i] = _logs[i].copyWith(feedback: feedback);
+      }
+    }
+  }
+
+  @override
+  Future<List<FaqEntry>> fetchFaqs() async => List.unmodifiable(_faqs);
+
+  @override
+  Future<FaqEntry> saveFaq({
+    String? id,
+    required String question,
+    required String answer,
+  }) async {
+    final now = DateTime.now().toUtc();
+    if (id == null) {
+      final created = FaqEntry(
+        id: 'mock-faq-${_nextId++}',
+        question: question,
+        answer: answer,
+        updatedAt: now,
+      );
+      _faqs.insert(0, created);
+      return created;
+    }
+    final updated = FaqEntry(
+      id: id,
+      question: question,
+      answer: answer,
+      updatedAt: now,
+    );
+    final idx = _faqs.indexWhere((f) => f.id == id);
+    if (idx >= 0) {
+      _faqs[idx] = updated;
+    } else {
+      _faqs.insert(0, updated);
+    }
+    return updated;
+  }
+
+  @override
+  Future<void> deleteFaq(String id) async {
+    _faqs.removeWhere((f) => f.id == id);
+  }
+}
 
 /// Reads and updates `public.chat_messages` and `public.faq_entries` in Supabase.
 class SupabaseBotAdminRepository implements BotAdminRepository {

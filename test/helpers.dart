@@ -80,6 +80,8 @@ Finder inCard(String cardText, Finder matching) =>
 /// 120 stored messages; returns only the newest [limit] like the API.
 class FakeBotAdmin implements BotAdminRepository {
   final limits = <int>[];
+  final _faqs = <FaqEntry>[];
+  var _nextFaqId = 1;
 
   @override
   Future<List<ChatMessageLog>> fetchLogs({int limit = logPageSize}) async {
@@ -97,7 +99,7 @@ class FakeBotAdmin implements BotAdminRepository {
   }
 
   @override
-  Future<List<FaqEntry>> fetchFaqs() async => const [];
+  Future<List<FaqEntry>> fetchFaqs() async => List.unmodifiable(_faqs);
 
   @override
   Future<void> setMessageFeedback(String id, ReplyVerdict f) async {}
@@ -107,8 +109,34 @@ class FakeBotAdmin implements BotAdminRepository {
     String? id,
     required String question,
     required String answer,
-  }) => throw UnimplementedError();
+  }) async {
+    if (id == null) {
+      final entry = FaqEntry(
+        id: 'faq-${_nextFaqId++}',
+        question: question,
+        answer: answer,
+        updatedAt: DateTime.utc(2026, 12, 6),
+      );
+      _faqs.insert(0, entry);
+      return entry;
+    }
+    final idx = _faqs.indexWhere((f) => f.id == id);
+    final updated = FaqEntry(
+      id: id,
+      question: question,
+      answer: answer,
+      updatedAt: DateTime.utc(2026, 12, 6),
+    );
+    if (idx >= 0) {
+      _faqs[idx] = updated;
+    } else {
+      _faqs.insert(0, updated);
+    }
+    return updated;
+  }
 
   @override
-  Future<void> deleteFaq(String id) async {}
+  Future<void> deleteFaq(String id) async {
+    _faqs.removeWhere((f) => f.id == id);
+  }
 }
