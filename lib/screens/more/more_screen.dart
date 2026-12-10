@@ -172,31 +172,38 @@ class _AppearanceCard extends StatelessWidget {
       return Semantics(
         button: true,
         selected: selected,
-        excludeSemantics: true,
         label: '$label theme',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onChanged(target),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-            child: Center(
-              child: Container(
-                width: double.infinity,
-                constraints: const BoxConstraints(minHeight: 40),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? c.action : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: text.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: selected ? c.onAction : c.ink,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => onChanged(target),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Center(
+                child: Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(minHeight: 40),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? c.action : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: ExcludeSemantics(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: text.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: selected ? c.onAction : c.ink,
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../helpers.dart';
 
 void main() {
+  a11yFixTests();
   testWidgets(
     'Appearance card sits between Help and Log out and switches app brightness live',
     (tester) async {
@@ -177,4 +178,49 @@ void main() {
       semantics.dispose();
     },
   );
+}
+
+void a11yFixTests() {
+  testWidgets(
+    'Appearance pills expose SemanticsAction.tap and tap guidelines',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await pumpApp(tester, size: const Size(390, 844));
+      await goTab(tester, 'More');
+
+      tester.semantics.tap(find.semantics.byLabel('Dark theme'));
+      await tester.pumpAndSettle();
+      expect(
+        Theme.of(tester.element(find.text('Appearance'))).brightness,
+        Brightness.dark,
+      );
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantics.dispose();
+    },
+  );
+
+  for (final mode in ['Light', 'Dark']) {
+    testWidgets('Pill label contrast >= 4.5 in $mode', (tester) async {
+      await pumpApp(tester, size: const Size(390, 844));
+      await goTab(tester, 'More');
+      await tester.tap(find.text(mode));
+      await tester.pumpAndSettle();
+      final ctx = tester.element(find.text('Appearance'));
+      final c = ManisColors.of(ctx);
+      double ratio(Color a, Color b) {
+        final x = a.computeLuminance(), y = b.computeLuminance();
+        return (x > y ? x + 0.05 : y + 0.05) / (x > y ? y + 0.05 : x + 0.05);
+      }
+
+      for (final label in ['System', 'Light', 'Dark']) {
+        final fg = tester.widget<Text>(find.text(label)).style!.color!;
+        final selected = label == mode;
+        final bg = selected ? c.action : c.blushSoft;
+        expect(ratio(fg, bg), greaterThanOrEqualTo(4.5), reason: label);
+      }
+    });
+  }
 }

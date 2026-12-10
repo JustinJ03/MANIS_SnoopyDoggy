@@ -16,6 +16,7 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
+  switchAdaptationTests();
   for (final (name, c) in [
     ('light', ManisColors.light),
     ('dark', ManisColors.dark),
@@ -154,4 +155,43 @@ void main() {
       expect(Theme.of(scaffoldCtx).brightness, Brightness.dark);
     },
   );
+}
+
+void switchAdaptationTests() {
+  for (final b in [Brightness.light, Brightness.dark]) {
+    testWidgets('$b: adaptive switch uses brand switchTheme on iOS', (
+      tester,
+    ) async {
+      final c = b == Brightness.dark ? ManisColors.dark : ManisColors.light;
+      final theme = manisTheme(b);
+      final adapted = theme.getAdaptation<SwitchThemeData>()?.adapt(
+        theme,
+        theme.switchTheme,
+      );
+      expect(adapted?.trackColor?.resolve({WidgetState.selected}), c.action);
+      final thumb = adapted!.thumbColor!.resolve({});
+      final track = adapted.trackColor!.resolve({});
+      expect(
+        // Light relies on the lineStrong track outline; Dark on the thumb.
+        b == Brightness.dark
+            ? contrast(thumb!, track!)
+            : contrast(thumb!, c.lineStrong),
+        greaterThanOrEqualTo(3.0),
+        reason: 'unselected switch boundary (WCAG 1.4.11)',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: SwitchListTile.adaptive(
+              title: const Text('Active'),
+              value: true,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(Switch), findsOneWidget);
+    });
+  }
 }

@@ -123,6 +123,7 @@ ThemeData manisTheme(Brightness brightness) {
     // MANIS ships on iPhone/iPad only (PRODUCT.md); pinning iOS also makes
     // Windows dev runs and widget tests render what the iPhone shows.
     platform: TargetPlatform.iOS,
+    adaptations: const [_ManisSwitchAdaptation()],
     // iOS has no ink ripple; taps show the pressed highlight instead.
     splashFactory: NoSplash.splashFactory,
     highlightColor: c.line.withValues(alpha: 0.6),
@@ -273,7 +274,9 @@ ThemeData manisTheme(Brightness brightness) {
     dividerTheme: DividerThemeData(color: c.line, thickness: 1),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? c.onAction : c.surfaceRaised,
+        (s) => s.contains(WidgetState.selected)
+            ? c.onAction
+            : (brightness == Brightness.dark ? c.inkMuted : c.surfaceRaised),
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected) ? c.action : c.line,
@@ -285,4 +288,14 @@ ThemeData manisTheme(Brightness brightness) {
       ),
     ),
   );
+}
+
+/// Lets Switch.adaptive keep the brand switchTheme on iOS (the default
+/// adaptation returns an empty theme there).
+class _ManisSwitchAdaptation extends Adaptation<SwitchThemeData> {
+  const _ManisSwitchAdaptation();
+
+  @override
+  SwitchThemeData adapt(ThemeData theme, SwitchThemeData defaultValue) =>
+      defaultValue;
 }
