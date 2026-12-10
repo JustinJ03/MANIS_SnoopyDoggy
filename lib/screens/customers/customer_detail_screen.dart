@@ -568,6 +568,10 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                             color: c.inkMuted,
                           ),
                         ),
+                        validator: (v) =>
+                            RegExp(r'\d').allMatches(v ?? '').length < 7
+                            ? 'Enter a valid WhatsApp number.'
+                            : null,
                       ),
                       const SizedBox(height: ManisSpace.s3),
                       label('Preferred nail shape'),
@@ -824,6 +828,16 @@ class CustomerReceiptScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    if (monthSales.isLoading && !monthSales.hasValue) ...[
+                      const SizedBox(height: ManisSpace.s2),
+                      const Center(child: CircularProgressIndicator()),
+                    ] else if (monthSales.hasError && !monthSales.hasValue) ...[
+                      const SizedBox(height: ManisSpace.s2),
+                      Text(
+                        'Recorded sale unavailable offline — showing catalog estimate.',
+                        style: text.bodySmall?.copyWith(color: c.inkMuted),
+                      ),
+                    ],
                   ],
                 ),
               ),

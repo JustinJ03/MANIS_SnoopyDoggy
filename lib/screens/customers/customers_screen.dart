@@ -157,15 +157,15 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                         Text('CUSTOMER DIRECTORY', style: text.labelSmall),
                         const SizedBox(height: ManisSpace.s1),
                         Text(
-                          'Completed visits',
+                          'Salon customers',
                           style: text.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: ManisSpace.s1),
                         Text(
-                          'Customers who have completed at least one salon '
-                          'service.',
+                          'Customer profiles, allergy alerts, and booking history.',
+
                           style: text.bodySmall?.copyWith(fontSize: 13),
                         ),
                       ],
@@ -226,7 +226,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                                       '${all.length == 1 ? 'customer' : 'customers'}'
                                 : '${shown.length} of ${all.length} customers',
                             style: text.labelMedium?.copyWith(
-                              color: c.action,
+                              color: c.inkOnBlush,
                               fontWeight: FontWeight.w600,
                             ),
                           ),

@@ -150,6 +150,9 @@ class MockCustomerRepository implements CustomerRepository {
     if (name.isEmpty) {
       throw ArgumentError('Customer name is required.');
     }
+    if (customer.whatsappPhone.trim().isEmpty) {
+      throw ArgumentError('WhatsApp number is required.');
+    }
     final i = _items.indexWhere((c) => c.customerId == customer.customerId);
     if (i < 0) throw StateError('Customer not found.');
     final updated = Customer(

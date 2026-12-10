@@ -35,12 +35,21 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   _LogFilter _filter = _LogFilter.all;
   var _logQuery = '';
   var _faqQuery = '';
+  final _logSearchController = TextEditingController();
+  final _faqSearchController = TextEditingController();
   String? _faqNotice;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _logSearchController.dispose();
+    _faqSearchController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -294,7 +303,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                     label,
                     textAlign: TextAlign.center,
                     style: text.labelLarge?.copyWith(
-                      color: selected ? c.action : c.inkMuted,
+                      color: selected ? c.inkOnBlush : c.inkMuted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -356,6 +365,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               _tabSwitcher(c, text, largeText),
               const SizedBox(height: ManisSpace.s3),
               TextField(
+                controller: _logSearchController,
                 onChanged: (v) => setState(() => _logQuery = v),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
@@ -449,6 +459,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               ),
               const SizedBox(height: ManisSpace.s2),
               TextField(
+                controller: _faqSearchController,
                 onChanged: (v) => setState(() => _faqQuery = v),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
@@ -576,7 +587,7 @@ class _FilterChipPill extends StatelessWidget {
                 child: Text(
                   label,
                   style: text.labelMedium?.copyWith(
-                    color: selected ? c.action : c.inkMuted,
+                    color: selected ? c.inkOnBlush : c.inkMuted,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
@@ -726,7 +737,7 @@ class _ChatLogCard extends StatelessWidget {
                     FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: c.blush,
-                        foregroundColor: c.action,
+                        foregroundColor: c.inkOnBlush,
                       ),
                       onPressed: onUpdateFaq,
                       child: const Text('Update FAQ →'),

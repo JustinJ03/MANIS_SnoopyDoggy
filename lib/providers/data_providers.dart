@@ -254,7 +254,13 @@ void invalidateCustomer(WidgetRef ref, String customerId) => ref
 
 /// Sales for one MYT month (UI-08). Key: `mytMonthOf(...)`.
 final monthSalesProvider = FutureProvider.family<List<Sale>, DateTime>(
-  (ref, month) => ref.watch(salesRepositoryProvider).forMonth(month),
+  (ref, month) => cachedRead(
+    ref,
+    'sales_${month.year}-${month.month}',
+    ref.watch(salesRepositoryProvider).forMonth(month),
+    (l) => encodeAll(l, (s) => s.toJson()),
+    (j) => decodeAll(j, Sale.fromJson),
+  ),
 );
 
 /// Drops every cached list, e.g. on sign-in/out: rows hidden by RLS for one

@@ -269,10 +269,15 @@ class SupabaseCustomerRepository implements CustomerRepository {
       throw ArgumentError('Customer name is required.');
     }
     final phone = customer.whatsappPhone.trim();
+    if (phone.isEmpty) {
+      throw ArgumentError('WhatsApp number is required.');
+    }
     await _client
         .from('customers')
         .update({'name': name, 'whatsapp_phone': phone})
-        .eq('customer_id', customer.customerId);
+        .eq('customer_id', customer.customerId)
+        .select('customer_id')
+        .single();
     await saveProfile(customer.customerId, customer.profile);
     return Customer(
       customerId: customer.customerId,
@@ -288,6 +293,16 @@ class SupabaseCustomerRepository implements CustomerRepository {
         .from('customer_profiles')
         .delete()
         .eq('customer_id', customerId);
+    await _client.from('chat_messages').delete().eq('customer_id', customerId);
+    try {
+      await _client
+          .from('notifications')
+          .update({'customer_id': null})
+          .eq('customer_id', customerId);
+    } on PostgrestException catch (e) {
+      // Tolerate deployments without a notifications table.
+      if (e.code != 'PGRST205' && e.code != '42P01') rethrow;
+    }
     // `appointments.customer_id` is nullable: detaching preserves historical
     // bookings and sales ledger rows without violating foreign keys.
     await _client

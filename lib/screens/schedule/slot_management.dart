@@ -305,7 +305,7 @@ Future<bool> confirmDeleteSlotDialog(
                           onPressed: () => Navigator.pop(dialogContext, true),
                           style: FilledButton.styleFrom(
                             backgroundColor: c.danger,
-                            foregroundColor: Colors.white,
+                            foregroundColor: c.onAction,
                           ),
                           child: const Text('Delete slot'),
                         ),

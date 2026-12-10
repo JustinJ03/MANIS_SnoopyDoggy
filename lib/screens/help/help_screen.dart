@@ -284,7 +284,7 @@ class HelpArticleScreen extends StatelessWidget {
                         child: Text(
                           '${i + 1}',
                           style: text.labelLarge?.copyWith(
-                            color: c.action,
+                            color: c.inkOnBlush,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

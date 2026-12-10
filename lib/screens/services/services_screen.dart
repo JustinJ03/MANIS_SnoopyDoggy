@@ -265,7 +265,7 @@ class _ServiceFilterPill extends StatelessWidget {
                   label,
                   textAlign: TextAlign.center,
                   style: text.labelLarge?.copyWith(
-                    color: c.action,
+                    color: selected ? c.inkOnBlush : c.action,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -303,7 +303,7 @@ class _ServiceCard extends StatelessWidget {
     final editBtn = FilledButton(
       style: FilledButton.styleFrom(
         backgroundColor: c.blush,
-        foregroundColor: c.action,
+        foregroundColor: c.inkOnBlush,
       ),
       onPressed: onEdit,
       child: const Text('Edit'),

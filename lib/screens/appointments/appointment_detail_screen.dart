@@ -573,31 +573,23 @@ class _SaleRecordedView extends StatelessWidget {
   final TextEditingController tngRefController;
   final String Function(PaymentMethod) displayPaymentLabel;
 
-  /// Rounds up to a realistic tendered banknote (e.g. RM 120 -> RM 150 or
-  /// RM 75 -> RM 100) for the cash receipt preview.
-  double _tenderedAmount(double due) {
-    if (due % 50 == 0) return due;
-    return ((due / 50).ceil() * 50).toDouble();
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
     final isCash = sale.paymentMethod == PaymentMethod.cash;
-    final tendered = _tenderedAmount(sale.amountRm);
-    final change = tendered - sale.amountRm;
 
-    Widget ledgerRow(String left, String right, {bool bold = false}) => Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    Widget ledgerRow(String left, String right, {bool bold = false}) => Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: ManisSpace.s2,
+      runSpacing: 2,
       children: [
-        Expanded(
-          child: Text(
-            left,
-            style: bold
-                ? text.titleSmall
-                : text.bodyMedium?.copyWith(color: c.inkMuted),
-          ),
+        Text(
+          left,
+          style: bold
+              ? text.titleSmall
+              : text.bodyMedium?.copyWith(color: c.inkMuted),
         ),
         Text(
           right,
@@ -636,57 +628,7 @@ class _SaleRecordedView extends StatelessWidget {
                         style: text.bodySmall,
                       ),
                       const SizedBox(height: ManisSpace.s3),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: ManisSpace.s4,
-                          vertical: ManisSpace.s3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: c.dangerSoft,
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'Cash Tendered',
-                                    style: text.bodySmall?.copyWith(
-                                      color: c.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    formatRm(tendered),
-                                    style: text.titleSmall,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(width: 1.5, height: 28, color: c.action),
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'Change Returned',
-                                    style: text.bodySmall?.copyWith(
-                                      color: c.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    formatRm(change),
-                                    style: text.titleSmall?.copyWith(
-                                      color: c.success,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      _CashTenderedSummary(due: sale.amountRm),
                     ],
                   ),
                 ),
@@ -815,8 +757,11 @@ class _SaleRecordedView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: ManisSpace.s2,
+                        runSpacing: 2,
                         children: [
                           Text('Nail-art picture', style: text.titleSmall),
                           Text(
@@ -874,6 +819,99 @@ class _SaleRecordedView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Cash summary for the Sale Recorded receipt. The tendered amount defaults to
+/// the exact amount due; the owner may type a larger amount to preview change.
+/// UI-only: public.sales has no tendered/change columns.
+class _CashTenderedSummary extends StatefulWidget {
+  const _CashTenderedSummary({required this.due});
+
+  final double due;
+
+  @override
+  State<_CashTenderedSummary> createState() => _CashTenderedSummaryState();
+}
+
+class _CashTenderedSummaryState extends State<_CashTenderedSummary> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ManisColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final typed = double.tryParse(_controller.text.trim());
+    final tendered = (typed != null && typed >= widget.due)
+        ? typed
+        : widget.due;
+    final change = tendered - widget.due;
+
+    Widget cell(String label, String value, {Color? valueColor}) => Column(
+      children: [
+        Text(label, style: text.bodySmall?.copyWith(color: c.ink)),
+        const SizedBox(height: 2),
+        Text(value, style: text.titleSmall?.copyWith(color: valueColor)),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: ManisSpace.s4,
+            vertical: ManisSpace.s3,
+          ),
+          decoration: BoxDecoration(
+            color: c.blushSoft,
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: largeText
+              ? Column(
+                  children: [
+                    cell('Cash Tendered', formatRm(tendered)),
+                    const SizedBox(height: ManisSpace.s2),
+                    cell(
+                      'Change Returned',
+                      formatRm(change),
+                      valueColor: c.success,
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: cell('Cash Tendered', formatRm(tendered))),
+                    Container(width: 1.5, height: 28, color: c.action),
+                    Expanded(
+                      child: cell(
+                        'Change Returned',
+                        formatRm(change),
+                        valueColor: c.success,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: ManisSpace.s2),
+        TextField(
+          controller: _controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Cash tendered (optional · UI-only)',
+            hintText: 'Defaults to the exact amount due',
+          ),
+        ),
+      ],
     );
   }
 }

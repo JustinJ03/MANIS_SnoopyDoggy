@@ -88,6 +88,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
     final text = Theme.of(context).textTheme;
     final monday = mondayOfWeek(day);
     final isCalendar = _mode == _ScheduleViewMode.calendar;
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final modeSwitch = _ViewModeSwitch(
+      mode: _mode,
+      onChanged: (next) => setState(() => _mode = next),
+    );
 
     Future<void> pickDate() async {
       var picked = DateTime(day.year, day.month, day.day);
@@ -143,13 +148,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
       appBar: AppBar(
         title: const Text('Schedule'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: ManisSpace.s4),
-            child: _ViewModeSwitch(
-              mode: _mode,
-              onChanged: (next) => setState(() => _mode = next),
+          if (!largeText)
+            Padding(
+              padding: const EdgeInsets.only(right: ManisSpace.s4),
+              child: modeSwitch,
             ),
-          ),
         ],
       ),
       body: Readable(
@@ -162,6 +165,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (largeText) ...[
+                    Align(alignment: Alignment.centerLeft, child: modeSwitch),
+                    const SizedBox(height: ManisSpace.s2),
+                  ],
                   Text('BY.CASHLYN / SALON SCHEDULE', style: text.labelSmall),
                   const SizedBox(height: ManisSpace.s1),
                   Row(
@@ -392,6 +399,7 @@ class _ViewModeSwitch extends StatelessWidget {
       return Semantics(
         button: true,
         selected: selected,
+        excludeSemantics: true,
         label: '$label view',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -400,8 +408,11 @@ class _ViewModeSwitch extends StatelessWidget {
             constraints: BoxConstraints(minWidth: minWidth, minHeight: 48),
             child: Center(
               child: Container(
-                height: 36,
-                width: minWidth,
+                constraints: BoxConstraints(minWidth: minWidth, minHeight: 36),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: selected ? c.action : Colors.transparent,
@@ -427,13 +438,16 @@ class _ViewModeSwitch extends StatelessWidget {
         color: c.blushSoft,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          segment('Calendar', _ScheduleViewMode.calendar, 72),
-          const SizedBox(width: 2),
-          segment('List', _ScheduleViewMode.list, 54),
-        ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            segment('Calendar', _ScheduleViewMode.calendar, 72),
+            const SizedBox(width: 2),
+            segment('List', _ScheduleViewMode.list, 54),
+          ],
+        ),
       ),
     );
   }
@@ -654,7 +668,7 @@ class _FreeSlotsGroupCard extends ConsumerWidget {
                             context,
                             slot,
                           );
-                          if (!ok) return;
+                          if (!ok || !context.mounted) return;
                           ref
                               .read(uiOnlySlotsProvider.notifier)
                               .deleteSlot(slot.id);

@@ -14,6 +14,7 @@ class WelcomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -51,13 +52,22 @@ class WelcomeScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 21),
-                        Text(
-                          'MANIS',
-                          style: text.displayMedium?.copyWith(
-                            color: Colors.white,
-                            fontSize: 64,
-                            height: 67 / 64,
-                            letterSpacing: -1.92,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: MediaQuery(
+                            data: MediaQuery.of(context)
+                                .copyWith(textScaler: TextScaler.noScaling),
+                            child: Text(
+                              'MANIS',
+                              maxLines: 1,
+                              style: text.displayMedium?.copyWith(
+                                color: Colors.white,
+                                fontSize: 64,
+                                height: 67 / 64,
+                                letterSpacing: -1.92,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 7),
@@ -73,23 +83,33 @@ class WelcomeScreen extends ConsumerWidget {
                         const SizedBox(height: 21),
                         const Divider(color: authPanelRule, height: 1),
                         const SizedBox(height: 21),
-                        const Row(
-                          children: [
-                            Expanded(
-                              child: _Capability(
-                                'Appointments',
-                                'Manage bookings',
+                        if (largeText)
+                          const Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _Capability('Appointments', 'Manage bookings'),
+                              SizedBox(height: 12),
+                              _Capability('Inventory', 'Track salon supplies'),
+                            ],
+                          )
+                        else
+                          const Row(
+                            children: [
+                              Expanded(
+                                child: _Capability(
+                                  'Appointments',
+                                  'Manage bookings',
+                                ),
                               ),
-                            ),
-                            SizedBox(width: 12),
-                            Expanded(
-                              child: _Capability(
-                                'Inventory',
-                                'Track salon supplies',
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: _Capability(
+                                  'Inventory',
+                                  'Track salon supplies',
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
                       ],
                     ),
                   ),
@@ -163,11 +183,16 @@ class _Capability extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: text.labelLarge?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              title,
+              maxLines: 1,
+              style: text.labelLarge?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(height: 4),

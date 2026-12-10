@@ -345,7 +345,7 @@ class _FilterPill extends StatelessWidget {
                   label,
                   textAlign: TextAlign.center,
                   style: text.labelLarge?.copyWith(
-                    color: c.action,
+                    color: selected ? c.inkOnBlush : c.action,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

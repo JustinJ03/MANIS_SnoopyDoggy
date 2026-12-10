@@ -110,7 +110,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
                             child: Text(
                               '+ Create manual booking',
                               style: text.labelLarge?.copyWith(
-                                color: c.action,
+                                color: c.inkOnBlush,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -437,10 +437,12 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
                 ],
               ),
               const SizedBox(height: 4),
-              Text(
-                'RM15 unpaid · Verify in Touch ’n Go before confirming.',
-                style: text.bodySmall,
-              ),
+              Text(switch (a.depositStatus) {
+                DepositStatus.proofUploaded => 'Deposit proof uploaded · Verify in Touch ’n Go before confirming.',
+                DepositStatus.received => 'RM15 deposit received.',
+                DepositStatus.unpaid =>
+                  'RM15 unpaid · Verify in Touch ’n Go before confirming.',
+              }, style: text.bodySmall),
             ],
             const SizedBox(height: 8),
             Container(
