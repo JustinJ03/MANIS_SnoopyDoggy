@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// MANIS design tokens, mirrored from the design system's tokens.json:
@@ -126,6 +127,10 @@ ThemeData manisTheme(Brightness brightness) {
     splashFactory: NoSplash.splashFactory,
     highlightColor: c.line.withValues(alpha: 0.6),
     brightness: brightness,
+    cupertinoOverrideTheme: CupertinoThemeData(
+      brightness: brightness,
+      primaryColor: c.action,
+    ),
     fontFamily: _sans,
     scaffoldBackgroundColor: c.surface,
     colorScheme: ColorScheme(
@@ -266,5 +271,18 @@ ThemeData manisTheme(Brightness brightness) {
       ),
     ),
     dividerTheme: DividerThemeData(color: c.line, thickness: 1),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? c.onAction : c.surfaceRaised,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? c.action : c.line,
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected)
+            ? Colors.transparent
+            : c.lineStrong,
+      ),
+    ),
   );
 }

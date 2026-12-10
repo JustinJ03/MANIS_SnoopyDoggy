@@ -1,9 +1,14 @@
 import 'dart:math';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:flutter_application_1/core/theme/manis_theme.dart';
+import 'package:flutter_application_1/providers/theme_mode_provider.dart';
+import 'package:flutter_application_1/services/offline.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers.dart';
 
 double contrast(Color a, Color b) {
   final la = a.computeLuminance(), lb = b.computeLuminance();
@@ -83,4 +88,70 @@ void main() {
     expect(t.labelMedium?.fontSize, 12);
     expect(t.labelMedium?.letterSpacing, 0);
   });
+
+  test('manisTheme syncs cupertinoOverrideTheme and switchTheme for both brightnesses', () {
+    for (final (b, c) in [
+      (Brightness.light, ManisColors.light),
+      (Brightness.dark, ManisColors.dark),
+    ]) {
+      final theme = manisTheme(b);
+      expect(theme.cupertinoOverrideTheme?.brightness, b);
+      expect(theme.cupertinoOverrideTheme?.primaryColor, c.action);
+      expect(
+        theme.switchTheme.trackColor?.resolve({WidgetState.selected}),
+        c.action,
+      );
+      expect(
+        theme.switchTheme.thumbColor?.resolve({WidgetState.selected}),
+        c.onAction,
+      );
+      expect(theme.switchTheme.trackColor?.resolve({}), c.line);
+      expect(theme.switchTheme.trackOutlineColor?.resolve({}), c.lineStrong);
+    }
+  });
+
+  test('themeModeProvider defaults to system, persists via LocalStore, and falls back safely on corrupt values', () {
+    final store = LocalStore();
+    final c1 = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(c1.dispose);
+
+    expect(c1.read(themeModeProvider), ThemeMode.system);
+
+    c1.read(themeModeProvider.notifier).setMode(ThemeMode.dark);
+    expect(c1.read(themeModeProvider), ThemeMode.dark);
+    expect(store.read(themeModeStorageKey), 'dark');
+
+    // Fresh container sharing the same LocalStore restores ThemeMode.dark.
+    final c2 = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(c2.dispose);
+    expect(c2.read(themeModeProvider), ThemeMode.dark);
+
+    // Corrupt stored value falls back cleanly to ThemeMode.system.
+    store.write(themeModeStorageKey, 'unexpected-value');
+    final c3 = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(c3.dispose);
+    expect(c3.read(themeModeProvider), ThemeMode.system);
+  });
+
+  testWidgets(
+    'ManisApp binds MaterialApp.router themeMode to themeModeProvider',
+    (tester) async {
+      final store = LocalStore()..write(themeModeStorageKey, 'dark');
+      await pumpApp(
+        tester,
+        overrides: [localStoreProvider.overrideWithValue(store)],
+      );
+
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.dark);
+      final scaffoldCtx = tester.element(find.byType(Scaffold).first);
+      expect(Theme.of(scaffoldCtx).brightness, Brightness.dark);
+    },
+  );
 }
