@@ -72,6 +72,16 @@ abstract interface class CustomerRepository {
 
   /// Creates or replaces the customer's `customer_profiles` row.
   Future<void> saveProfile(String customerId, CustomerProfile profile);
+
+  /// Updates `public.customers` (`name`, `whatsapp_phone`) and upserts
+  /// `public.customer_profiles` (`preferred_nail_shape`, `allergy_alert`,
+  /// `treatment_notes`). Throws [ArgumentError] if [Customer.name] is blank.
+  Future<Customer> save(Customer customer);
+
+  /// Deletes `public.customer_profiles`, detaches any historical
+  /// `public.appointments` (`customer_id = null`), and deletes the
+  /// `public.customers` row.
+  Future<void> delete(String customerId);
 }
 
 abstract interface class SalesRepository {

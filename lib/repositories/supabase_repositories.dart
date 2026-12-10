@@ -262,6 +262,41 @@ class SupabaseCustomerRepository implements CustomerRepository {
     }, onConflict: 'customer_id');
   }
 
+  @override
+  Future<Customer> save(Customer customer) async {
+    final name = customer.name.trim();
+    if (name.isEmpty) {
+      throw ArgumentError('Customer name is required.');
+    }
+    final phone = customer.whatsappPhone.trim();
+    await _client
+        .from('customers')
+        .update({'name': name, 'whatsapp_phone': phone})
+        .eq('customer_id', customer.customerId);
+    await saveProfile(customer.customerId, customer.profile);
+    return Customer(
+      customerId: customer.customerId,
+      whatsappPhone: phone,
+      name: name,
+      profile: customer.profile,
+    );
+  }
+
+  @override
+  Future<void> delete(String customerId) async {
+    await _client
+        .from('customer_profiles')
+        .delete()
+        .eq('customer_id', customerId);
+    // `appointments.customer_id` is nullable: detaching preserves historical
+    // bookings and sales ledger rows without violating foreign keys.
+    await _client
+        .from('appointments')
+        .update({'customer_id': null})
+        .eq('customer_id', customerId);
+    await _client.from('customers').delete().eq('customer_id', customerId);
+  }
+
   /// A separate query, not an embed, so RLS on customer_profiles (admin-only)
   /// degrades to "no profile" instead of failing the whole screen.
   static Future<Map<String, CustomerProfile>> _profiles(

@@ -241,12 +241,16 @@ final customerHistoryProvider = FutureProvider.family<List<Booking>, String>(
   )).reversed.toList(),
 );
 
-/// After editing a profile: the list, the detail and schedule cards (which
-/// show the allergy alert) all re-read it.
+/// After editing or deleting a customer: refresh the directory, detail, and
+/// booking lists (which display customer names and allergy alerts).
 void invalidateCustomer(WidgetRef ref, String customerId) => ref
   ..invalidate(customersProvider)
   ..invalidate(customerProvider(customerId))
-  ..invalidate(dayBookingsProvider);
+  ..invalidate(customerHistoryProvider(customerId))
+  ..invalidate(dayBookingsProvider)
+  ..invalidate(weekBookingsProvider)
+  ..invalidate(pendingBookingsProvider)
+  ..invalidate(bookingProvider);
 
 /// Sales for one MYT month (UI-08). Key: `mytMonthOf(...)`.
 final monthSalesProvider = FutureProvider.family<List<Sale>, DateTime>(

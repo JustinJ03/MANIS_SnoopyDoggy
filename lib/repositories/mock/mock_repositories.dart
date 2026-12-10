@@ -142,6 +142,33 @@ class MockCustomerRepository implements CustomerRepository {
       profile: profile,
     );
   }
+
+  @override
+  Future<Customer> save(Customer customer) async {
+    await _wait();
+    final name = customer.name.trim();
+    if (name.isEmpty) {
+      throw ArgumentError('Customer name is required.');
+    }
+    final i = _items.indexWhere((c) => c.customerId == customer.customerId);
+    if (i < 0) throw StateError('Customer not found.');
+    final updated = Customer(
+      customerId: customer.customerId,
+      whatsappPhone: customer.whatsappPhone.trim(),
+      name: name,
+      profile: customer.profile,
+    );
+    _items[i] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> delete(String customerId) async {
+    await _wait();
+    final i = _items.indexWhere((c) => c.customerId == customerId);
+    if (i < 0) throw StateError('Customer not found.');
+    _items.removeAt(i);
+  }
 }
 
 class MockSalesRepository implements SalesRepository {
