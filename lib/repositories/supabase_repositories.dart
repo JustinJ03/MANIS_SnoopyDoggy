@@ -262,6 +262,56 @@ class SupabaseCustomerRepository implements CustomerRepository {
     }, onConflict: 'customer_id');
   }
 
+  @override
+  Future<Customer> save(Customer customer) async {
+    final name = customer.name.trim();
+    if (name.isEmpty) {
+      throw ArgumentError('Customer name is required.');
+    }
+    final phone = customer.whatsappPhone.trim();
+    if (phone.isEmpty) {
+      throw ArgumentError('WhatsApp number is required.');
+    }
+    await _client
+        .from('customers')
+        .update({'name': name, 'whatsapp_phone': phone})
+        .eq('customer_id', customer.customerId)
+        .select('customer_id')
+        .single();
+    await saveProfile(customer.customerId, customer.profile);
+    return Customer(
+      customerId: customer.customerId,
+      whatsappPhone: phone,
+      name: name,
+      profile: customer.profile,
+    );
+  }
+
+  @override
+  Future<void> delete(String customerId) async {
+    await _client
+        .from('customer_profiles')
+        .delete()
+        .eq('customer_id', customerId);
+    await _client.from('chat_messages').delete().eq('customer_id', customerId);
+    try {
+      await _client
+          .from('notifications')
+          .update({'customer_id': null})
+          .eq('customer_id', customerId);
+    } on PostgrestException catch (e) {
+      // Tolerate deployments without a notifications table.
+      if (e.code != 'PGRST205' && e.code != '42P01') rethrow;
+    }
+    // `appointments.customer_id` is nullable: detaching preserves historical
+    // bookings and sales ledger rows without violating foreign keys.
+    await _client
+        .from('appointments')
+        .update({'customer_id': null})
+        .eq('customer_id', customerId);
+    await _client.from('customers').delete().eq('customer_id', customerId);
+  }
+
   /// A separate query, not an embed, so RLS on customer_profiles (admin-only)
   /// degrades to "no profile" instead of failing the whole screen.
   static Future<Map<String, CustomerProfile>> _profiles(
@@ -441,6 +491,12 @@ class SupabaseInventoryRepository implements InventoryRepository {
           .update({'quantity': left < 0 ? 0 : left})
           .eq('item_id', id);
     }
+  }
+
+  @override
+  Future<void> delete(String itemId) async {
+    await _client.from('service_item_usage').delete().eq('item_id', itemId);
+    await _client.from(_table).delete().eq('item_id', itemId);
   }
 
   static InventoryItem _fromJson(Map<String, dynamic> j) => InventoryItem(

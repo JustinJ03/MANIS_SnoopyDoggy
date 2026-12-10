@@ -5,7 +5,12 @@ import '../models/inventory_item.dart';
 import '../models/sale.dart';
 import '../models/service.dart';
 
-enum AuthFailureKind { invalidCredentials, connection }
+enum AuthFailureKind {
+  invalidCredentials,
+  connection,
+  emailTaken,
+  weakPassword,
+}
 
 class AuthFailure implements Exception {
   const AuthFailure(this.kind);
@@ -17,6 +22,15 @@ abstract interface class AuthRepository {
 
   /// Throws [AuthFailure].
   Future<void> signIn(String email, String password);
+
+  /// Creates an owner account (Figma UI-01 Create account). Returns true when
+  /// a session exists afterwards; false when email confirmation is pending.
+  /// Throws [AuthFailure].
+  Future<bool> signUp({
+    required String name,
+    required String email,
+    required String password,
+  });
   Future<void> signOut();
 }
 
@@ -58,6 +72,16 @@ abstract interface class CustomerRepository {
 
   /// Creates or replaces the customer's `customer_profiles` row.
   Future<void> saveProfile(String customerId, CustomerProfile profile);
+
+  /// Updates `public.customers` (`name`, `whatsapp_phone`) and upserts
+  /// `public.customer_profiles` (`preferred_nail_shape`, `allergy_alert`,
+  /// `treatment_notes`). Throws [ArgumentError] if [Customer.name] is blank.
+  Future<Customer> save(Customer customer);
+
+  /// Deletes `public.customer_profiles`, detaches any historical
+  /// `public.appointments` (`customer_id = null`), and deletes the
+  /// `public.customers` row.
+  Future<void> delete(String customerId);
 }
 
 abstract interface class SalesRepository {
@@ -91,4 +115,9 @@ abstract interface class InventoryRepository {
   /// FR-07: subtracts the stock one visit of [serviceId] uses
   /// (`service_item_usage`), never below 0.
   Future<void> deductUsage(String serviceId);
+
+  /// Permanently removes [itemId] from `inventory_items` (and any referencing
+  /// `service_item_usage` rows). Throws [StateError] when the item is missing
+  /// in mock storage.
+  Future<void> delete(String itemId);
 }

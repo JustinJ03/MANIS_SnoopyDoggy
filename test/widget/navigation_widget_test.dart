@@ -30,8 +30,9 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester, signedIn: false);
+      await openLogin(tester);
       expect(find.byType(NavigationBar), findsNothing);
-      expect(find.text('by.cashlyn · owner sign-in'), findsOneWidget);
+      expect(find.text('Sign in to manage your salon.'), findsOneWidget);
     });
 
     testWidgets('the Customers tab says it is coming later', (tester) async {
@@ -85,16 +86,24 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester, signedIn: false);
-      expect(find.text('MANIS'), findsOneWidget);
-      expect(find.widgetWithText(TextFormField, 'Email'), findsOneWidget);
-      expect(find.widgetWithText(TextFormField, 'Password'), findsOneWidget);
+      await openLogin(tester);
+      expect(find.text('M A N I S'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextFormField, 'Enter your email'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(TextFormField, 'Enter your password'),
+        findsOneWidget,
+      );
       expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
     });
 
     testWidgets('the password field hides what is typed', (tester) async {
       await pumpApp(tester, signedIn: false);
+      await openLogin(tester);
       final editable = find.descendant(
-        of: find.widgetWithText(TextFormField, 'Password'),
+        of: find.widgetWithText(TextFormField, 'Enter your password'),
         matching: find.byType(EditableText),
       );
       expect(tester.widget<EditableText>(editable).obscureText, isTrue);
@@ -102,12 +111,13 @@ void main() {
 
     testWidgets('the email is trimmed and not case sensitive', (tester) async {
       await pumpApp(tester, signedIn: false);
+      await openLogin(tester);
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Email'),
+        find.widgetWithText(TextFormField, 'Enter your email'),
         '  ${mockOwnerEmail.toUpperCase()}  ',
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Password'),
+        find.widgetWithText(TextFormField, 'Enter your password'),
         mockOwnerPassword,
       );
       await tester.tap(find.widgetWithText(FilledButton, 'Log in'));

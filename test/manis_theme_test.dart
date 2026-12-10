@@ -1,9 +1,14 @@
 import 'dart:math';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
-
 import 'package:flutter_application_1/core/theme/manis_theme.dart';
+import 'package:flutter_application_1/providers/theme_mode_provider.dart';
+import 'package:flutter_application_1/services/offline.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers.dart';
 
 double contrast(Color a, Color b) {
   final la = a.computeLuminance(), lb = b.computeLuminance();
@@ -11,6 +16,7 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
+  switchAdaptationTests();
   for (final (name, c) in [
     ('light', ManisColors.light),
     ('dark', ManisColors.dark),
@@ -40,6 +46,15 @@ void main() {
     });
   }
 
+  test('light palette matches the Figma hi-fi wireframes', () {
+    const c = ManisColors.light;
+    expect(c.surface, const Color(0xFFFFF9FA));
+    expect(c.ink, const Color(0xFF2B2228));
+    expect(c.action, const Color(0xFF71384F));
+    expect(c.line, const Color(0xFFE9DCE3));
+    expect(c.blushSoft, const Color(0xFFF5EAF0));
+  });
+
   test('theme builds for both brightnesses', () {
     expect(
       manisTheme(Brightness.light).colorScheme.primary,
@@ -56,10 +71,10 @@ void main() {
   ) async {
     final manifest = await rootBundle.loadString('FontManifest.json');
     for (final asset in [
-      'assets/fonts/DMSans-Regular.ttf',
-      'assets/fonts/DMSans-Medium.ttf',
-      'assets/fonts/DMSans-SemiBold.ttf',
-      'assets/fonts/DMSerifDisplay-Regular.ttf',
+      'assets/fonts/Inter-Regular.otf',
+      'assets/fonts/Inter-Medium.otf',
+      'assets/fonts/Inter-SemiBold.otf',
+      'assets/fonts/Inter-Bold.otf',
     ]) {
       expect(manifest, contains(asset));
       expect((await rootBundle.load(asset)).lengthInBytes, greaterThan(0));
@@ -68,9 +83,115 @@ void main() {
 
   test('input and label roles stay on the token scale', () {
     final t = manisTheme(Brightness.light).textTheme;
-    expect(t.bodyLarge?.fontFamily, 'DM Sans');
+    expect(t.bodyLarge?.fontFamily, 'Inter');
+    expect(t.displayMedium?.fontFamily, 'Inter');
     expect(t.bodyLarge?.letterSpacing, 0);
     expect(t.labelMedium?.fontSize, 12);
     expect(t.labelMedium?.letterSpacing, 0);
   });
+
+  test('manisTheme syncs cupertinoOverrideTheme and switchTheme for both brightnesses', () {
+    for (final (b, c) in [
+      (Brightness.light, ManisColors.light),
+      (Brightness.dark, ManisColors.dark),
+    ]) {
+      final theme = manisTheme(b);
+      expect(theme.cupertinoOverrideTheme?.brightness, b);
+      expect(theme.cupertinoOverrideTheme?.primaryColor, c.action);
+      expect(
+        theme.switchTheme.trackColor?.resolve({WidgetState.selected}),
+        c.action,
+      );
+      expect(
+        theme.switchTheme.thumbColor?.resolve({WidgetState.selected}),
+        c.onAction,
+      );
+      expect(theme.switchTheme.trackColor?.resolve({}), c.line);
+      expect(theme.switchTheme.trackOutlineColor?.resolve({}), c.lineStrong);
+    }
+  });
+
+  test('themeModeProvider defaults to system, persists via LocalStore, and falls back safely on corrupt values', () {
+    final store = LocalStore();
+    final c1 = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(c1.dispose);
+
+    expect(c1.read(themeModeProvider), ThemeMode.system);
+
+    c1.read(themeModeProvider.notifier).setMode(ThemeMode.dark);
+    expect(c1.read(themeModeProvider), ThemeMode.dark);
+    expect(store.read(themeModeStorageKey), 'dark');
+
+    // Fresh container sharing the same LocalStore restores ThemeMode.dark.
+    final c2 = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(c2.dispose);
+    expect(c2.read(themeModeProvider), ThemeMode.dark);
+
+    // Corrupt stored value falls back cleanly to ThemeMode.system.
+    store.write(themeModeStorageKey, 'unexpected-value');
+    final c3 = ProviderContainer(
+      overrides: [localStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(c3.dispose);
+    expect(c3.read(themeModeProvider), ThemeMode.system);
+  });
+
+  testWidgets(
+    'ManisApp binds MaterialApp.router themeMode to themeModeProvider',
+    (tester) async {
+      final store = LocalStore()..write(themeModeStorageKey, 'dark');
+      await pumpApp(
+        tester,
+        overrides: [localStoreProvider.overrideWithValue(store)],
+      );
+
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.dark);
+      final scaffoldCtx = tester.element(find.byType(Scaffold).first);
+      expect(Theme.of(scaffoldCtx).brightness, Brightness.dark);
+    },
+  );
+}
+
+void switchAdaptationTests() {
+  for (final b in [Brightness.light, Brightness.dark]) {
+    testWidgets('$b: adaptive switch uses brand switchTheme on iOS', (
+      tester,
+    ) async {
+      final c = b == Brightness.dark ? ManisColors.dark : ManisColors.light;
+      final theme = manisTheme(b);
+      final adapted = theme.getAdaptation<SwitchThemeData>()?.adapt(
+        theme,
+        theme.switchTheme,
+      );
+      expect(adapted?.trackColor?.resolve({WidgetState.selected}), c.action);
+      final thumb = adapted!.thumbColor!.resolve({});
+      final track = adapted.trackColor!.resolve({});
+      expect(
+        // Light relies on the lineStrong track outline; Dark on the thumb.
+        b == Brightness.dark
+            ? contrast(thumb!, track!)
+            : contrast(thumb!, c.lineStrong),
+        greaterThanOrEqualTo(3.0),
+        reason: 'unselected switch boundary (WCAG 1.4.11)',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: SwitchListTile.adaptive(
+              title: const Text('Active'),
+              value: true,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(Switch), findsOneWidget);
+    });
+  }
 }

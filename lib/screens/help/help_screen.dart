@@ -1,102 +1,336 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../widgets/readable.dart';
 import '../../core/theme/manis_theme.dart';
+import '../../widgets/readable.dart';
 
-/// (topic, steps) for UI-10. Plain text so it reflows at large font sizes.
-const helpTopics = [
-  (
-    'Getting started',
-    [
-      'Schedule shows today. Use the arrows or the calendar to change day.',
-      'Each day holds at most 5 bookings; Pending and Confirmed both use a slot.',
-      'Pull down on any list to load the latest bookings from WhatsApp.',
+/// Structured Help guide matching Figma `4:258` and subpages `28:451`,
+/// `28:532`, `28:579`, `28:626`, and `28:673`.
+class HelpGuideStep {
+  const HelpGuideStep(this.title, this.description);
+  final String title;
+  final String description;
+}
+
+class HelpGuideArticle {
+  const HelpGuideArticle({
+    required this.title,
+    required this.summary,
+    required this.subtitle,
+    required this.steps,
+    required this.noteTitle,
+    required this.noteBody,
+  });
+
+  final String title;
+  final String summary;
+  final String subtitle;
+  final List<HelpGuideStep> steps;
+  final String noteTitle;
+  final String noteBody;
+}
+
+const helpGuides = [
+  HelpGuideArticle(
+    title: 'Review booking requests',
+    summary:
+        'Accept the request, then check for the RM15 deposit outside MANIS '
+        'before confirming.',
+    subtitle: 'From a new WhatsApp request to a confirmed appointment.',
+    steps: [
+      HelpGuideStep(
+        'Check the request',
+        'Open Requests and review the customer, requested service, date, and '
+            'time.',
+      ),
+      HelpGuideStep(
+        'Confirm or reject',
+        'Check the customer details and allergy alert, or tap Reject if you '
+            'can’t take the booking.',
+      ),
+      HelpGuideStep(
+        'Verify and confirm',
+        'Check for the RM15 payment in Touch ’n Go outside MANIS. Once you’ve '
+            'received it, tap Confirm RM15 deposit.',
+      ),
     ],
+    noteTitle: 'Accepting isn’t confirming',
+    noteBody: 'The booking stays Pending until you verify the deposit and confirm it.',
   ),
-  (
-    'Confirming a request',
-    [
-      'Open Requests and check the deposit screenshot.',
-      'Tap Confirm once the RM15 deposit has arrived, or Reject to free the slot.',
-      'Cancellation requests come first: Approve frees the slot, Keep booking '
-          'leaves it confirmed.',
+  HelpGuideArticle(
+    title: 'Complete a visit',
+    summary:
+        'Confirm the final sale amount and payment method. Linked supplies are '
+        'deducted automatically.',
+    subtitle: 'Finish an appointment and record the sale.',
+    steps: [
+      HelpGuideStep(
+        'Open the appointment',
+        'After the service, open Schedule and tap the customer’s confirmed '
+            'appointment.',
+      ),
+      HelpGuideStep(
+        'Check the payment details',
+        'In Complete appointment, verify the Final amount and select the '
+            'Payment method used.',
+      ),
+      HelpGuideStep(
+        'Complete and record the sale',
+        'Tap Mark completed & record sale to finish the appointment.',
+      ),
     ],
+    noteTitle: 'What MANIS updates',
+    noteBody:
+        'MANIS records the sale, deducts linked supplies from inventory, and '
+        'adds the completed visit to the customer’s history.',
   ),
-  (
-    'Finishing an appointment',
-    [
-      'Tap the booking on the Schedule to open its details.',
-      'Tap Mark completed and choose how they paid. MANIS records the sale, '
-          'uses up the stock the service needs, and adds the visit to the '
-          'customer history.',
-      'Use Cancel booking if the customer does not come.',
+  HelpGuideArticle(
+    title: 'Update stock',
+    summary:
+        'Edit the quantity on hand and set a reorder level to receive '
+        'low-stock alerts.',
+    subtitle: 'Keep on-hand quantities and low-stock alerts accurate.',
+    steps: [
+      HelpGuideStep(
+        'Find the item',
+        'Open Inventory, find the supply you want to update, and tap Edit.',
+      ),
+      HelpGuideStep(
+        'Enter the latest count',
+        'Set Quantity on hand to what you have now. Set Reorder level to the '
+            'quantity at which you want a low-stock alert.',
+      ),
+      HelpGuideStep(
+        'Save the update',
+        'Check the quantity and unit, then tap Save stock update.',
+      ),
     ],
+    noteTitle: 'How low-stock alerts work',
+    noteBody:
+        'MANIS flags an item when its quantity is at or below its reorder '
+        'level.',
   ),
-  (
-    'Customers',
-    [
-      'Search by name or phone number.',
-      'A red Allergy label means: check the profile before you start.',
+  HelpGuideArticle(
+    title: 'Export monthly sales',
+    summary: 'Select a month to export the matching report for Excel.',
+    subtitle: 'Save a month’s sales report as a spreadsheet.',
+    steps: [
+      HelpGuideStep(
+        'Choose a month',
+        'Open Sales and reports and use the month selector to find the period '
+            'you want.',
+      ),
+      HelpGuideStep(
+        'Review the report',
+        'Check Total revenue and the breakdown by service type. The report '
+            'includes completed appointments for that month.',
+      ),
+      HelpGuideStep(
+        'Export the workbook',
+        'Tap Export to Excel (copy CSV), then paste or save the rows in Excel.',
+      ),
     ],
+    noteTitle: 'The totals stay the same',
+    noteBody:
+        'The export includes the same rows and totals as the report on screen.',
   ),
-  (
-    'Stock',
-    [
-      'Use + and - on Inventory as you open or finish a product.',
-      'Tap the pencil to change an item\'s name, unit, quantity or reorder level.',
-      'Low stock filters the items at or below their reorder level.',
+  HelpGuideArticle(
+    title: 'When the assistant is offline',
+    summary:
+        'Open Requests or review offline cached data while your connection '
+        'recovers.',
+    subtitle: 'Handle WhatsApp booking activity and offline sync.',
+    steps: [
+      HelpGuideStep(
+        'Check cached schedules',
+        'Lists you already opened stay readable offline so you can check '
+            'today’s confirmed appointments.',
+      ),
+      HelpGuideStep(
+        'Queue stock adjustments',
+        'Stock quantity edits made offline are saved on your phone and sent '
+            'automatically once you reconnect.',
+      ),
+      HelpGuideStep(
+        'Review requests when back online',
+        'Pull down on Requests once connected to load new WhatsApp bookings '
+            'and confirm deposits.',
+      ),
     ],
-  ),
-  (
-    'Sales and Excel export',
-    [
-      'More > Sales and reports shows each month\'s sales by service type.',
-      'Tap Export to Excel to copy the month as CSV, then paste it into Excel.',
-    ],
-  ),
-  (
-    'Bot replies and FAQ',
-    [
-      'More > Bot Logs & FAQ lists what the WhatsApp bot answered.',
-      'Mark a wrong reply so it can be fixed, and edit the FAQ answers it uses.',
-    ],
-  ),
-  (
-    'No connection',
-    [
-      'Lists you already opened stay readable offline.',
-      'Stock changes made offline are kept and sent when you are back online.',
-    ],
+    noteTitle: 'Manual bookings start as Pending',
+    noteBody:
+        'Check the RM15 deposit in Touch ’n Go outside MANIS before confirming '
+        'the booking.',
   ),
 ];
 
-/// UI-10 Help: onboarding hints and quick guides (SRS 2.7).
+/// UI-10 Help (`4:258`): quick guide directory pushing step-by-step subpages.
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Help')),
       body: Readable(
         builder: (context, insets) => ListView(
           padding: insets,
           children: [
-            for (final (topic, steps) in helpTopics)
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text(topic, style: text.titleSmall),
-                expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                childrenPadding: const EdgeInsets.only(bottom: ManisSpace.s4),
-                children: [
-                  for (final (i, s) in steps.indexed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: ManisSpace.s2),
-                      child: Text('${i + 1}. $s', style: text.bodyMedium),
+            Text('OWNER GUIDE', style: text.labelSmall),
+            const SizedBox(height: ManisSpace.s1),
+            Text('How can I help?', style: text.displayMedium),
+            const SizedBox(height: ManisSpace.s1),
+            Text(
+              'Quick reference for managing by.cashlyn in MANIS.',
+              style: text.bodySmall?.copyWith(fontSize: 13),
+            ),
+            const SizedBox(height: ManisSpace.s3),
+            for (final guide in helpGuides) ...[
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Semantics(
+                  button: true,
+                  child: InkWell(
+                    onTap: () =>
+                        Navigator.of(context, rootNavigator: true).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => HelpArticleScreen(article: guide),
+                          ),
+                        ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 64),
+                      child: Padding(
+                        padding: const EdgeInsets.all(ManisSpace.s3),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(guide.title, style: text.titleSmall),
+                                  const SizedBox(height: 3),
+                                  Text(guide.summary, style: text.bodySmall),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: ManisSpace.s2),
+                            ExcludeSemantics(
+                              child: Text(
+                                '›',
+                                style: text.headlineSmall?.copyWith(
+                                  color: c.action,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: ManisSpace.s3),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// UI-10B..F Step-by-step Help article subpage (`28:451`, `28:532`, `28:579`,
+/// `28:626`, `28:673`).
+class HelpArticleScreen extends StatelessWidget {
+  const HelpArticleScreen({super.key, required this.article});
+  final HelpGuideArticle article;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ManisColors.of(context);
+    final text = Theme.of(context).textTheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Help')),
+      body: Readable(
+        builder: (_, insets) => ListView(
+          padding: insets,
+          children: [
+            Text('OWNER GUIDE', style: text.labelSmall),
+            const SizedBox(height: ManisSpace.s1),
+            Text(article.title, style: text.displayMedium),
+            const SizedBox(height: ManisSpace.s1),
+            Text(
+              article.subtitle,
+              style: text.bodySmall?.copyWith(fontSize: 13),
+            ),
+            const SizedBox(height: ManisSpace.s3),
+            for (final (i, step) in article.steps.indexed) ...[
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(ManisSpace.s3),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: c.blush,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          '${i + 1}',
+                          style: text.labelLarge?.copyWith(
+                            color: c.inkOnBlush,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: ManisSpace.s3),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              step.title,
+                              style: text.titleSmall?.copyWith(fontSize: 16),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(step.description, style: text.bodySmall),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: ManisSpace.s2),
+            ],
+            const SizedBox(height: ManisSpace.s2),
+            Container(
+              padding: const EdgeInsets.all(ManisSpace.s3),
+              decoration: BoxDecoration(
+                color: c.blushSoft,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    article.noteTitle,
+                    style: text.labelLarge?.copyWith(
+                      color: c.action,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(article.noteBody, style: text.bodySmall),
                 ],
               ),
+            ),
           ],
         ),
       ),

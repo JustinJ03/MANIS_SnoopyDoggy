@@ -32,6 +32,20 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<bool> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    await _wait();
+    if (email.toLowerCase() == mockOwnerEmail) {
+      throw const AuthFailure(AuthFailureKind.emailTaken);
+    }
+    signedIn = true;
+    return true;
+  }
+
+  @override
   Future<void> signOut() async => signedIn = false;
 }
 
@@ -127,6 +141,36 @@ class MockCustomerRepository implements CustomerRepository {
       name: c.name,
       profile: profile,
     );
+  }
+
+  @override
+  Future<Customer> save(Customer customer) async {
+    await _wait();
+    final name = customer.name.trim();
+    if (name.isEmpty) {
+      throw ArgumentError('Customer name is required.');
+    }
+    if (customer.whatsappPhone.trim().isEmpty) {
+      throw ArgumentError('WhatsApp number is required.');
+    }
+    final i = _items.indexWhere((c) => c.customerId == customer.customerId);
+    if (i < 0) throw StateError('Customer not found.');
+    final updated = Customer(
+      customerId: customer.customerId,
+      whatsappPhone: customer.whatsappPhone.trim(),
+      name: name,
+      profile: customer.profile,
+    );
+    _items[i] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> delete(String customerId) async {
+    await _wait();
+    final i = _items.indexWhere((c) => c.customerId == customerId);
+    if (i < 0) throw StateError('Customer not found.');
+    _items.removeAt(i);
   }
 }
 
@@ -256,5 +300,13 @@ class MockInventoryRepository implements InventoryRepository {
       final left = _items[i].quantity - u.quantityUsed;
       _items[i] = _items[i].copyWith(quantity: left < 0 ? 0 : left);
     }
+  }
+
+  @override
+  Future<void> delete(String itemId) async {
+    await _wait();
+    final i = _items.indexWhere((x) => x.itemId == itemId);
+    if (i < 0) throw StateError('Item not found.');
+    _items.removeAt(i);
   }
 }

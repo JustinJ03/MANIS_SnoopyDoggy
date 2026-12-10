@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers.dart';
 
-Finder field(String label) => find.widgetWithText(TextFormField, label);
+Finder field(String label) => find.widgetWithText(
+  TextFormField,
+  label == 'Email' ? 'Enter your email' : 'Enter your password',
+);
 
 Future<void> logIn(WidgetTester tester, String email, String password) async {
   await tester.enterText(field('Email'), email);
@@ -16,6 +19,7 @@ Future<void> logIn(WidgetTester tester, String email, String password) async {
 void main() {
   testWidgets('validates empty fields and email format', (tester) async {
     await pumpApp(tester, signedIn: false);
+    await openLogin(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pump();
     expect(find.text('Enter your email.'), findsOneWidget);
@@ -29,6 +33,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, signedIn: false);
+    await openLogin(tester);
     await logIn(tester, mockOwnerEmail, 'wrong-password');
     expect(find.text('Incorrect email or password.'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
@@ -38,6 +43,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, signedIn: false);
+    await openLogin(tester);
     await logIn(tester, mockOwnerEmail, mockOwnerPassword);
     expect(find.text('2 of 5 slots free'), findsOneWidget); // on Schedule
     expect(find.byType(NavigationBar), findsOneWidget);

@@ -14,6 +14,41 @@ Future<void> decide(WidgetTester tester, String customer, String button) async {
 }
 
 void main() {
+  testWidgets(
+    'renders Figma BOOKING INBOX header, allergy alert, hold badges, and inline result notices',
+    (tester) async {
+      await pumpApp(tester);
+      await goTab(tester, 'Requests');
+
+      expect(find.text('Appointment requests'), findsOneWidget);
+      expect(find.text('BOOKING INBOX'), findsOneWidget);
+      expect(find.text('4 bookings pending'), findsOneWidget);
+      expect(
+        find.text('Review requests and verify deposits manually.'),
+        findsOneWidget,
+      );
+      expect(
+        inCard('Tan Mei Ling', find.text('Allergy alert')),
+        findsOneWidget,
+      );
+      expect(
+        inCard('Tan Mei Ling', find.text('Slot not held')),
+        findsOneWidget,
+      );
+
+      // Accepting shows the green inline Booking confirmed notice (UI-03_D2).
+      await decide(tester, 'Tan Mei Ling', 'Confirm RM15 deposit');
+      expect(find.text('Tan Mei Ling’s booking is confirmed'), findsOneWidget);
+      expect(find.text('3 bookings pending'), findsOneWidget);
+
+      // Rejecting shows the dark Request rejected notice (UI-03_E1).
+      await decide(tester, 'Priya Raj', 'Reject');
+      expect(find.text('Request rejected'), findsOneWidget);
+      expect(find.text('Priya Raj’s request was cancelled.'), findsOneWidget);
+      expect(find.text('2 bookings pending'), findsOneWidget);
+    },
+  );
+
   testWidgets('confirm deposit removes the card; Schedule shows Confirmed', (
     tester,
   ) async {

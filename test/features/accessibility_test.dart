@@ -66,10 +66,23 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('login meets WCAG 2.2 AA guidelines', (tester) async {
+  testWidgets('auth screens meet WCAG 2.2 AA guidelines', (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpApp(tester, signedIn: false, size: const Size(390, 844));
+    await expectAccessible(tester, 'Welcome');
+
+    await openLogin(tester);
     await expectAccessible(tester, 'Login');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final signUpBtn = find.widgetWithText(OutlinedButton, 'Create account');
+    await tester.ensureVisible(signUpBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(signUpBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Create Account'), findsOneWidget);
+    await expectAccessible(tester, 'Create account');
     semantics.dispose();
   });
 }

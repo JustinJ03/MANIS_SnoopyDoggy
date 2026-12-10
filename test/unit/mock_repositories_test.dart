@@ -2,6 +2,7 @@ import 'package:flutter_application_1/repositories/mock/mock_repositories.dart';
 import 'package:flutter_application_1/repositories/mock/seed.dart';
 import 'package:flutter_application_1/repositories/repositories.dart';
 import 'package:flutter_application_1/models/appointment.dart';
+import 'package:flutter_application_1/models/customer.dart';
 import 'package:flutter_application_1/models/enums.dart';
 import 'package:flutter_application_1/models/inventory_item.dart';
 import 'package:flutter_application_1/models/service.dart';
@@ -151,6 +152,51 @@ void main() {
     test('customers are identified by WhatsApp number', () async {
       final found = await MockCustomerRepository().byIds({'cus-2'});
       expect(found.single.whatsappPhone, '+60123456702');
+    });
+
+    test('save updates customer name, phone, and profile fields', () async {
+      final repo = MockCustomerRepository();
+      final [before] = await repo.byIds({'cus-5'});
+      await repo.save(
+        Customer(
+          customerId: before.customerId,
+          name: '  Sarah Lim-Tan  ',
+          whatsappPhone: ' +60129998888 ',
+          profile: const CustomerProfile(
+            preferredNailShape: 'Almond',
+            allergyAlert: 'Latex',
+            treatmentNotes: 'Prefers sheer pink.',
+          ),
+        ),
+      );
+      final [after] = await repo.byIds({'cus-5'});
+      expect(after.name, 'Sarah Lim-Tan');
+      expect(after.whatsappPhone, '+60129998888');
+      expect(after.profile.preferredNailShape, 'Almond');
+      expect(after.profile.allergyAlert, 'Latex');
+      expect(after.profile.treatmentNotes, 'Prefers sheer pink.');
+    });
+
+    test('save rejects a blank customer name', () async {
+      final repo = MockCustomerRepository();
+      expect(
+        repo.save(
+          const Customer(
+            customerId: 'cus-5',
+            name: '   ',
+            whatsappPhone: '+60123456705',
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('delete removes the customer and throws when unknown', () async {
+      final repo = MockCustomerRepository();
+      await repo.delete('cus-5');
+      expect(await repo.byIds({'cus-5'}), isEmpty);
+      expect(await repo.all(), hasLength(4));
+      expect(repo.delete('cus-404'), throwsStateError);
     });
   });
 
@@ -335,6 +381,18 @@ void main() {
         ),
         throwsStateError,
       );
+    });
+
+    test('deleting an item removes it from the list', () async {
+      final repo = MockInventoryRepository();
+      await repo.delete('inv-1');
+      final after = await repo.all();
+      expect(after, hasLength(5));
+      expect(after.any((i) => i.itemId == 'inv-1'), isFalse);
+    });
+
+    test('deleting an unknown item throws', () async {
+      expect(MockInventoryRepository().delete('inv-404'), throwsStateError);
     });
   });
 
