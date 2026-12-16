@@ -1,12 +1,10 @@
 import 'dart:convert';
 
-import 'package:flutter_application_1/models/appointment.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_application_1/models/customer.dart';
-import 'package:flutter_application_1/models/enums.dart';
 import 'package:flutter_application_1/models/sale.dart';
 import 'package:flutter_application_1/providers/data_providers.dart';
 import 'package:flutter_application_1/repositories/mock/mock_repositories.dart';
-import 'package:flutter_application_1/repositories/mock/seed.dart';
 import 'package:flutter_application_1/repositories/repositories.dart';
 import 'package:flutter_application_1/repositories/supabase_repositories.dart';
 import 'package:flutter_application_1/screens/schedule/schedule_screen.dart';
@@ -169,6 +167,17 @@ void main() {
   testWidgets(
     'Finding 4: SaleRecordedView with proof photo renders without overflow at 360 dp, 2x text',
     (tester) async {
+      const pickerChannel = MethodChannel('plugins.flutter.io/image_picker');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        pickerChannel,
+        (call) async => call.method == 'pickImage' ? 'nail_result.jpg' : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          pickerChannel,
+          null,
+        ),
+      );
       await pumpApp(tester, size: const Size(360, 740), textScale: 2);
 
       GoRouter.of(tester.element(find.byType(Scaffold).first))
@@ -221,51 +230,7 @@ void main() {
   );
 
   testWidgets(
-    'Finding 5: RequestsScreen shows proof-uploaded helper copy instead of RM15 unpaid when deposit proof is uploaded',
-    (tester) async {
-      final seeded = seedAppointments().map((a) {
-        if (a.appointmentId == 'apt-2') {
-          return Appointment(
-            appointmentId: a.appointmentId,
-            customerId: a.customerId,
-            serviceId: a.serviceId,
-            startAt: a.startAt,
-            endAt: a.endAt,
-            status: AppointmentStatus.pending,
-            depositStatus: DepositStatus.proofUploaded,
-          );
-        }
-        return a;
-      }).toList();
-
-      await pumpApp(
-        tester,
-        overrides: [
-          appointmentRepositoryProvider.overrideWithValue(
-            MockAppointmentRepository(seeded),
-          ),
-        ],
-      );
-      await goTab(tester, 'Requests');
-
-      expect(
-        inCard(
-          'Tan Mei Ling',
-          find.text(
-            'Deposit proof uploaded · Verify in Touch ’n Go before confirming.',
-          ),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        inCard('Tan Mei Ling', find.textContaining('RM15 unpaid')),
-        findsNothing,
-      );
-    },
-  );
-
-  testWidgets(
-    'Finding 6: Cash SaleRecordedView shows exact due amount and RM 0.00 change unless custom tendered amount is entered',
+    'Finding 6: Cash SaleRecordedView shows the exact total with no cash tendered or change rows',
     (tester) async {
       await pumpApp(tester);
       GoRouter.of(tester.element(find.byType(Scaffold).first))
@@ -284,9 +249,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Sale Recorded'), findsOneWidget);
-      expect(find.text('RM 100.00'), findsNothing);
-      expect(find.text('RM 40.00'), findsNothing);
-      expect(find.text('RM 0.00'), findsOneWidget);
+      expect(find.text('Total'), findsOneWidget);
+      expect(find.text('RM 60.00'), findsNWidgets(2));
+      expect(find.text('Cash Tendered'), findsNothing);
+      expect(find.text('Change Returned'), findsNothing);
     },
   );
 

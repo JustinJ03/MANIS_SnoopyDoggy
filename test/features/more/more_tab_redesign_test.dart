@@ -76,7 +76,7 @@ void main() {
     expect(find.text('MONTHLY SALES LEDGER'), findsOneWidget);
     expect(find.text('TOTAL REVENUE'), findsOneWidget);
     expect(find.text('Appointments'), findsOneWidget);
-    expect(find.text('By service type'), findsOneWidget);
+    expect(find.text('By services'), findsOneWidget);
   });
 
   testWidgets(
@@ -205,8 +205,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Check the request'), findsOneWidget);
-      expect(find.text('Verify and confirm'), findsOneWidget);
-      expect(find.text('Accepting isn’t confirming'), findsOneWidget);
+      expect(find.text('Cancellations and reschedules'), findsOneWidget);
+      expect(find.text('Where confirmed bookings go'), findsOneWidget);
     },
   );
 

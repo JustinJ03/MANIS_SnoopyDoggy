@@ -106,6 +106,14 @@ class MockAppointmentRepository implements AppointmentRepository {
     if (i < 0) throw StateError('Appointment not found.');
     return _items[i] = _items[i].moveTo(next);
   }
+
+  @override
+  Future<Appointment> approveReschedule(String appointmentId) async {
+    await _wait();
+    final i = _items.indexWhere((a) => a.appointmentId == appointmentId);
+    if (i < 0) throw StateError('Appointment not found.');
+    return _items[i] = _items[i].rescheduled();
+  }
 }
 
 class MockCustomerRepository implements CustomerRepository {

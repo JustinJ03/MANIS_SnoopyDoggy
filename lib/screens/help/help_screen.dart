@@ -33,28 +33,30 @@ const helpGuides = [
   HelpGuideArticle(
     title: 'Review booking requests',
     summary:
-        'Accept the request, then check for the RM15 deposit outside MANIS '
-        'before confirming.',
+        'Accept or reject new bookings, and confirm cancellation and '
+        'reschedule requests.',
     subtitle: 'From a new WhatsApp request to a confirmed appointment.',
     steps: [
       HelpGuideStep(
         'Check the request',
-        'Open Requests and review the customer, requested service, date, and '
-            'time.',
+        'Open Requests and check the label on each card: New Booking, '
+            'Cancellation or Reschedule.',
       ),
       HelpGuideStep(
-        'Confirm or reject',
-        'Check the customer details and allergy alert, or tap Reject if you '
-            'can’t take the booking.',
+        'Accept or reject',
+        'Check the customer details and allergy alert, then tap Accept, or '
+            'Reject if you can’t take the booking.',
       ),
       HelpGuideStep(
-        'Verify and confirm',
-        'Check for the RM15 payment in Touch ’n Go outside MANIS. Once you’ve '
-            'received it, tap Confirm RM15 deposit.',
+        'Cancellations and reschedules',
+        'For a cancellation, tap Confirm Cancellation. For a reschedule, check '
+            'the requested time, then tap Confirm Reschedule or Reject.',
       ),
     ],
-    noteTitle: 'Accepting isn’t confirming',
-    noteBody: 'The booking stays Pending until you verify the deposit and confirm it.',
+    noteTitle: 'Where confirmed bookings go',
+    noteBody:
+        'Accepted bookings and confirmed reschedules show under Confirmed on '
+        'the Schedule tab.',
   ),
   HelpGuideArticle(
     title: 'Complete a visit',
@@ -152,14 +154,14 @@ const helpGuides = [
       ),
       HelpGuideStep(
         'Review requests when back online',
-        'Pull down on Requests once connected to load new WhatsApp bookings '
-            'and confirm deposits.',
+        'Pull down on Requests once connected to load new WhatsApp booking, '
+            'cancellation and reschedule requests.',
       ),
     ],
-    noteTitle: 'Manual bookings start as Pending',
+    noteTitle: 'Decisions need a connection',
     noteBody:
-        'Check the RM15 deposit in Touch ’n Go outside MANIS before confirming '
-        'the booking.',
+        'Accept, Reject and Confirm buttons turn off while you’re offline and '
+        'turn back on once you reconnect.',
   ),
 ];
 

@@ -14,6 +14,8 @@ class Appointment {
     required this.status,
     required this.depositStatus,
     this.createdAt,
+    this.requestedStartAt,
+    this.requestedEndAt,
   });
 
   final String appointmentId, serviceId;
@@ -30,6 +32,10 @@ class Appointment {
   /// `booking_id` is this appointment.
   final DepositStatus depositStatus;
 
+  /// The new time a customer asked for ([AppointmentStatus.rescheduleRequested]),
+  /// UTC. Not a column yet: mock data only until backend #47.
+  final DateTime? requestedStartAt, requestedEndAt;
+
   /// On-device cache format (NFR-SUS-03), not the API's.
   Map<String, Object?> toJson() => {
     'appointment_id': appointmentId,
@@ -40,28 +46,34 @@ class Appointment {
     'created_at': createdAt?.toIso8601String(),
     'status': status.name,
     'deposit_status': depositStatus.name,
+    'requested_start_at': requestedStartAt?.toIso8601String(),
+    'requested_end_at': requestedEndAt?.toIso8601String(),
   };
 
-  factory Appointment.fromJson(Map<String, dynamic> j) => Appointment(
-    appointmentId: j['appointment_id'] as String,
-    customerId: j['customer_id'] as String?,
-    serviceId: j['service_id'] as String,
-    startAt: DateTime.parse(j['start_at'] as String),
-    endAt: DateTime.parse(j['end_at'] as String),
-    createdAt: switch (j['created_at']) {
-      final String s => DateTime.parse(s),
-      _ => null,
-    },
-    status: AppointmentStatus.values.byName(j['status'] as String),
-    depositStatus: DepositStatus.values.byName(j['deposit_status'] as String),
-  );
+  factory Appointment.fromJson(Map<String, dynamic> j) {
+    DateTime? date(Object? v) => v is String ? DateTime.parse(v) : null;
+    return Appointment(
+      appointmentId: j['appointment_id'] as String,
+      customerId: j['customer_id'] as String?,
+      serviceId: j['service_id'] as String,
+      startAt: DateTime.parse(j['start_at'] as String),
+      endAt: DateTime.parse(j['end_at'] as String),
+      createdAt: date(j['created_at']),
+      status: AppointmentStatus.values.byName(j['status'] as String),
+      depositStatus: DepositStatus.values.byName(j['deposit_status'] as String),
+      requestedStartAt: date(j['requested_start_at']),
+      requestedEndAt: date(j['requested_end_at']),
+    );
+  }
 
   /// The only way to change status, so BR-07 is enforced in one place.
   /// Confirming marks the deposit received unless [depositStatus] says otherwise.
+  /// Leaving a reschedule request drops the requested time.
   Appointment moveTo(AppointmentStatus next, {DepositStatus? depositStatus}) {
     if (!status.canMoveTo(next)) {
       throw StateError('Cannot change ${status.label} to ${next.label}.');
     }
+    final keepRequest = next == AppointmentStatus.rescheduleRequested;
     return Appointment(
       appointmentId: appointmentId,
       customerId: customerId,
@@ -75,6 +87,30 @@ class Appointment {
           (next == AppointmentStatus.confirmed
               ? DepositStatus.received
               : this.depositStatus),
+      requestedStartAt: keepRequest ? requestedStartAt : null,
+      requestedEndAt: keepRequest ? requestedEndAt : null,
+    );
+  }
+
+  /// Owner confirms a reschedule request: the booking moves to the requested
+  /// time and is Confirmed again. Throws [StateError] when there is no
+  /// pending reschedule request.
+  Appointment rescheduled() {
+    final (start, end) = (requestedStartAt, requestedEndAt);
+    if (status != AppointmentStatus.rescheduleRequested ||
+        start == null ||
+        end == null) {
+      throw StateError('No reschedule request to confirm.');
+    }
+    return Appointment(
+      appointmentId: appointmentId,
+      customerId: customerId,
+      serviceId: serviceId,
+      startAt: start,
+      endAt: end,
+      createdAt: createdAt,
+      status: AppointmentStatus.confirmed,
+      depositStatus: depositStatus,
     );
   }
 }

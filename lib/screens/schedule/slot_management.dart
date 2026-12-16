@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/manis_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/appointment.dart';
+import '../../providers/data_providers.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/readable.dart';
 import '../../widgets/sheet_bar.dart';
@@ -337,7 +338,17 @@ class ManageSlotsScreen extends ConsumerWidget {
     final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
     final uiSlots = ref.watch(uiOnlySlotsProvider);
-    final slots = computeVisibleSlots(mytDay, dayAppointments, uiSlots);
+    // Follow live bookings so a booking that lands while this is open hides
+    // its slot; the list passed in covers loading/error.
+    final appointments =
+        ref
+            .watch(dayBookingsProvider(mytDay))
+            .asData
+            ?.value
+            .map((b) => b.appointment)
+            .toList() ??
+        dayAppointments;
+    final slots = computeVisibleSlots(mytDay, appointments, uiSlots);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Manage slots')),
@@ -370,54 +381,67 @@ class ManageSlotsScreen extends ConsumerWidget {
               for (final slot in slots) ...[
                 Card(
                   clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SlotDetailsScreen(
-                          slotId: slot.id,
-                          initialSlot: slot,
-                          dayAppointments: dayAppointments,
-                        ),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: ManisSpace.s3,
-                        vertical: ManisSpace.s3,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(slot.timeLabel, style: text.titleSmall),
-                                const SizedBox(height: 3),
-                                Text(
-                                  formatDate(slot.mytDay),
-                                  style: text.bodySmall,
-                                ),
-                              ],
+                  // VoiceOver: one button per slot, like the schedule cards.
+                  child: MergeSemantics(
+                    child: Semantics(
+                      button: true,
+                      hint: 'Opens slot details',
+                      child: InkWell(
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => SlotDetailsScreen(
+                              slotId: slot.id,
+                              initialSlot: slot,
+                              dayAppointments: appointments,
                             ),
                           ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: ManisSpace.s3,
+                            vertical: ManisSpace.s3,
+                          ),
+                          // Wrap: at large text the pill and link drop below
+                          // the time instead of overflowing.
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: ManisSpace.s2,
+                            runSpacing: ManisSpace.s2,
                             children: [
-                              const StatusLabel(
-                                'Available',
-                                tone: Tone.success,
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(slot.timeLabel, style: text.titleSmall),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    formatDate(slot.mytDay),
+                                    style: text.bodySmall,
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'View details ›',
-                                style: text.labelMedium?.copyWith(
-                                  color: c.action,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  const StatusLabel(
+                                    'Available',
+                                    tone: Tone.success,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'View details ›',
+                                    style: text.labelMedium?.copyWith(
+                                      color: c.action,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),

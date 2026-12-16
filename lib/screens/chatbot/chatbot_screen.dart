@@ -7,7 +7,7 @@ import '../../services/chatbot_client.dart';
 import '../../widgets/readable.dart';
 import '../../widgets/status_label.dart';
 
-enum _LogFilter { all, unreviewed, wrong, ok }
+enum _LogFilter { all, wrong, unreviewed, ok }
 
 enum _WorkspaceTab { logs, faqs }
 
@@ -188,42 +188,38 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     }
   }
 
-  List<ChatMessageLog> get _filteredLogs {
-    final byStatus = switch (_filter) {
-      _LogFilter.all => _logs,
-      _LogFilter.unreviewed =>
-        _logs
-            .where(
-              (l) =>
-                  l.sender == MessageSender.bot &&
-                  l.feedback == ReplyVerdict.unreviewed,
-            )
-            .toList(),
-      _LogFilter.wrong =>
-        _logs
-            .where(
-              (l) =>
-                  l.sender == MessageSender.bot &&
-                  l.feedback == ReplyVerdict.wrong,
-            )
-            .toList(),
-      _LogFilter.ok =>
-        _logs
-            .where(
-              (l) =>
-                  l.sender == MessageSender.bot &&
-                  l.feedback == ReplyVerdict.ok,
-            )
-            .toList(),
-    };
+  /// One message list per customer, oldest first. Conversations keep the
+  /// repo's order (latest activity first). A status filter keeps whole
+  /// conversations with a matching AI reply; a search keeps only the
+  /// matching messages unless it matches the customer's name or phone.
+  List<List<ChatMessageLog>> get _conversations {
+    final byCustomer = <String, List<ChatMessageLog>>{};
+    for (final l in _logs) {
+      (byCustomer[l.customerId] ??= []).add(l);
+    }
     final q = _logQuery.trim().toLowerCase();
-    if (q.isEmpty) return byStatus;
+    bool hasReply(List<ChatMessageLog> msgs, ReplyVerdict v) =>
+        msgs.any((l) => l.sender == MessageSender.bot && l.feedback == v);
+    bool whoMatches(ChatMessageLog l) =>
+        (l.customerName?.toLowerCase().contains(q) ?? false) ||
+        (l.whatsappPhone?.toLowerCase().contains(q) ?? false);
     return [
-      for (final l in byStatus)
-        if (l.content.toLowerCase().contains(q) ||
-            (l.customerName?.toLowerCase().contains(q) ?? false) ||
-            (l.whatsappPhone?.toLowerCase().contains(q) ?? false))
-          l,
+      for (final msgs in byCustomer.values)
+        if (switch (_filter) {
+          _LogFilter.all => true,
+          _LogFilter.unreviewed => hasReply(msgs, ReplyVerdict.unreviewed),
+          _LogFilter.wrong => hasReply(msgs, ReplyVerdict.wrong),
+          _LogFilter.ok => hasReply(msgs, ReplyVerdict.ok),
+        })
+          if ([
+                for (final l in msgs)
+                  if (q.isEmpty ||
+                      whoMatches(l) ||
+                      l.content.toLowerCase().contains(q))
+                    l,
+              ]
+              case final shown when shown.isNotEmpty)
+            shown..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
     ];
   }
 
@@ -348,7 +344,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     EdgeInsets insets,
     bool largeText,
   ) {
-    final logs = _filteredLogs;
+    final logs = _conversations;
     final canLoadMore = _logs.length >= _logLimit;
     final extraTail = logs.isEmpty ? 1 : (canLoadMore ? 1 : 0);
 
@@ -399,7 +395,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         if (logs.isEmpty) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: ManisSpace.s8),
-            child: Center(child: Text('No chat messages match.')),
+            child: Center(child: Text('No conversations match.')),
           );
         }
 
@@ -414,9 +410,8 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           );
         }
 
-        final log = logs[logIndex];
-        return _ChatLogCard(
-          log: log,
+        return _ConversationCard(
+          messages: logs[logIndex],
           onMark: _markFeedback,
           onUpdateFaq: () => setState(() => _tab = _WorkspaceTab.faqs),
         );
@@ -600,14 +595,16 @@ class _FilterChipPill extends StatelessWidget {
   }
 }
 
-class _ChatLogCard extends StatelessWidget {
-  const _ChatLogCard({
-    required this.log,
+/// UI-09 Chat Logs (`4:241`): one customer's WhatsApp thread as bubbles,
+/// customer on the left, AI replies on the right, oldest first.
+class _ConversationCard extends StatelessWidget {
+  const _ConversationCard({
+    required this.messages,
     required this.onMark,
     required this.onUpdateFaq,
   });
 
-  final ChatMessageLog log;
+  final List<ChatMessageLog> messages;
   final Future<void> Function(ChatMessageLog, ReplyVerdict) onMark;
   final VoidCallback onUpdateFaq;
 
@@ -618,30 +615,110 @@ class _ChatLogCard extends StatelessWidget {
     return '${local.month}/${local.day} $hh:$mm';
   }
 
-  String _customerLabel(ChatMessageLog item) {
-    final name = item.customerName?.trim() ?? '';
-    final phone = item.whatsappPhone?.trim() ?? '';
-    if (name.isNotEmpty && phone.isNotEmpty) return '$name ($phone)';
-    if (name.isNotEmpty) return name;
-    if (phone.isNotEmpty) return phone;
-    return item.customerId;
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
-    final isBot = log.sender == MessageSender.bot;
-    final isOk = log.feedback == ReplyVerdict.ok;
-    final isWrong = log.feedback == ReplyVerdict.wrong;
+    final first = messages.first;
+    final name = first.customerName?.trim() ?? '';
+    final phone = first.whatsappPhone?.trim() ?? '';
+    final who = name.isNotEmpty
+        ? name
+        : (phone.isNotEmpty ? phone : 'Customer');
+    final flagged = messages.any(
+      (l) => l.sender == MessageSender.bot && l.feedback == ReplyVerdict.wrong,
+    );
+    final labelStyle = text.labelMedium?.copyWith(
+      color: c.action,
+      fontWeight: FontWeight.w600,
+    );
+
+    Widget bubble(ChatMessageLog log) {
+      final isBot = log.sender == MessageSender.bot;
+      final isOk = log.feedback == ReplyVerdict.ok;
+      final isWrong = log.feedback == ReplyVerdict.wrong;
+      final verdict = isWrong ? ' · Flagged' : (isOk ? ' · Reviewed OK' : '');
+      return Padding(
+        padding: EdgeInsets.only(left: isBot ? 40 : 0, right: isBot ? 0 : 40),
+        child: Column(
+          crossAxisAlignment: isBot
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          children: [
+            MergeSemantics(
+              child: Container(
+                padding: const EdgeInsets.all(ManisSpace.s3),
+                decoration: BoxDecoration(
+                  color: isBot ? c.blushSoft : c.surface,
+                  borderRadius: BorderRadius.circular(ManisRadius.sm),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isBot ? 'AI-generated reply$verdict' : who,
+                      style: labelStyle,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(log.content, style: text.bodyMedium),
+                  ],
+                ),
+              ),
+            ),
+            if (isBot) ...[
+              const SizedBox(height: ManisSpace.s1),
+              Wrap(
+                spacing: ManisSpace.s2,
+                runSpacing: ManisSpace.s2,
+                children: [
+                  Semantics(
+                    selected: isWrong,
+                    child: OutlinedButton.icon(
+                      onPressed: () => onMark(log, ReplyVerdict.wrong),
+                      style: isWrong
+                          ? OutlinedButton.styleFrom(
+                              backgroundColor: c.dangerSoft,
+                              foregroundColor: c.danger,
+                              side: BorderSide(color: c.danger),
+                            )
+                          : null,
+                      icon: const Icon(CupertinoIcons.xmark_circle, size: 18),
+                      label: const Text('Wrong'),
+                    ),
+                  ),
+                  Semantics(
+                    selected: isOk,
+                    child: OutlinedButton.icon(
+                      onPressed: () => onMark(log, ReplyVerdict.ok),
+                      style: isOk
+                          ? OutlinedButton.styleFrom(
+                              backgroundColor: c.successSoft,
+                              foregroundColor: c.success,
+                              side: BorderSide(color: c.success),
+                            )
+                          : null,
+                      icon: const Icon(
+                        CupertinoIcons.check_mark_circled,
+                        size: 18,
+                      ),
+                      label: const Text('OK'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      );
+    }
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(ManisSpace.s3),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(ManisSpace.s3),
+            child: Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: ManisSpace.s2,
@@ -650,103 +727,68 @@ class _ChatLogCard extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_customerLabel(log), style: text.titleSmall),
+                    Semantics(
+                      header: true,
+                      child: Text('Customer', style: text.titleSmall),
+                    ),
                     Text(
-                      'WhatsApp conversation · ${_formatTime(log.createdAt)}',
+                      [
+                        'WhatsApp conversation',
+                        if (phone.isNotEmpty) phone,
+                        _formatTime(messages.last.createdAt),
+                      ].join(' · '),
                       style: text.bodySmall,
                     ),
                   ],
                 ),
-                if (isBot)
-                  StatusLabel(
-                    isWrong
-                        ? 'Flagged'
-                        : (isOk ? 'Reviewed OK' : 'Needs review'),
-                    tone: isWrong
-                        ? Tone.danger
-                        : (isOk ? Tone.success : Tone.neutral),
-                  ),
+                if (flagged)
+                  const StatusLabel('Needs review', tone: Tone.danger),
               ],
             ),
-            const SizedBox(height: ManisSpace.s2),
-            const Divider(height: 1),
-            const SizedBox(height: ManisSpace.s2),
-            Container(
-              padding: const EdgeInsets.all(ManisSpace.s3),
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(ManisRadius.sm),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isBot ? 'AI-generated reply' : 'Customer message',
-                    style: text.labelMedium?.copyWith(
-                      color: c.action,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(log.content, style: text.bodyMedium),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.all(ManisSpace.s3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, log) in messages.indexed) ...[
+                  if (i > 0) const SizedBox(height: ManisSpace.s2),
+                  bubble(log),
                 ],
-              ),
+              ],
             ),
-            if (isBot) ...[
-              const SizedBox(height: ManisSpace.s2),
-              Wrap(
+          ),
+          if (flagged) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.all(ManisSpace.s3),
+              child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: ManisSpace.s2,
                 runSpacing: ManisSpace.s2,
                 children: [
-                  Wrap(
-                    spacing: ManisSpace.s2,
-                    runSpacing: ManisSpace.s2,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => onMark(log, ReplyVerdict.wrong),
-                        style: isWrong
-                            ? OutlinedButton.styleFrom(
-                                backgroundColor: c.dangerSoft,
-                                foregroundColor: c.danger,
-                                side: BorderSide(color: c.danger),
-                              )
-                            : null,
-                        icon: const Icon(CupertinoIcons.xmark_circle, size: 18),
-                        label: const Text('Wrong'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => onMark(log, ReplyVerdict.ok),
-                        style: isOk
-                            ? OutlinedButton.styleFrom(
-                                backgroundColor: c.successSoft,
-                                foregroundColor: c.success,
-                                side: BorderSide(color: c.success),
-                              )
-                            : null,
-                        icon: const Icon(
-                          CupertinoIcons.check_mark_circled,
-                          size: 18,
-                        ),
-                        label: const Text('OK'),
-                      ),
-                    ],
-                  ),
-                  if (isWrong)
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: c.blush,
-                        foregroundColor: c.inkOnBlush,
-                      ),
-                      onPressed: onUpdateFaq,
-                      child: const Text('Update FAQ →'),
+                  Text(
+                    'Flagged: incorrect reply',
+                    style: text.labelLarge?.copyWith(
+                      color: c.action,
+                      fontWeight: FontWeight.w600,
                     ),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: c.blush,
+                      foregroundColor: c.inkOnBlush,
+                    ),
+                    onPressed: onUpdateFaq,
+                    child: const Text('Update FAQ →'),
+                  ),
                 ],
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

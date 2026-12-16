@@ -63,12 +63,11 @@ void main() {
     expect(find.byType(NavigationBar), findsNothing);
   });
 
-  testWidgets('Requests tab counts booking and cancellation requests', (
-    tester,
-  ) async {
+  testWidgets('Requests tab counts booking, cancellation and reschedule '
+      'requests', (tester) async {
     await pumpApp(tester);
     expect(
-      find.descendant(of: find.byType(Badge), matching: find.text('4')),
+      find.descendant(of: find.byType(Badge), matching: find.text('5')),
       findsOneWidget,
     );
   });

@@ -1,6 +1,8 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/manis_theme.dart';
@@ -29,19 +31,24 @@ class _AppointmentDetailScreenState
     extends ConsumerState<AppointmentDetailScreen> {
   var _saving = false;
   var _paymentOpen = false;
-  var _hasProofPhoto = false;
+  String? _photoPath;
   PaymentMethod? _selectedMethod;
   String? _paymentError;
   String? _amountError;
   TextEditingController? _amountController;
-  final _tngRefController = TextEditingController();
+  // Product fields and the photo stay on-device: no backend columns yet.
+  final _brandController = TextEditingController();
+  final _colourController = TextEditingController();
+  final _addOnController = TextEditingController();
   Sale? _recordedSale;
   Booking? _recordedBooking;
 
   @override
   void dispose() {
     _amountController?.dispose();
-    _tngRefController.dispose();
+    _brandController.dispose();
+    _colourController.dispose();
+    _addOnController.dispose();
     super.dispose();
   }
 
@@ -52,6 +59,24 @@ class _AppointmentDetailScreenState
     PaymentMethod.touchNGo => 'Touch ’n Go eWallet',
     PaymentMethod.cash => 'Cash',
   };
+
+  Future<void> _pickPhoto() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 75,
+      );
+      if (file != null && mounted) setState(() => _photoPath = file.path);
+    } catch (_) {
+      showSnack(
+        messenger,
+        "Couldn't open your photos. Allow photo access for MANIS in Settings.",
+      );
+    }
+  }
 
   Future<void> _save(Booking b, Future<String?> Function() action) async {
     if (!mounted) return;
@@ -142,8 +167,10 @@ class _AppointmentDetailScreenState
       return _SaleRecordedView(
         sale: _recordedSale!,
         booking: _recordedBooking!,
-        hasProofPhoto: _hasProofPhoto,
-        tngRefController: _tngRefController,
+        photoPath: _photoPath,
+        gelBrand: present(_brandController.text),
+        colourCode: present(_colourController.text),
+        addOns: present(_addOnController.text),
         displayPaymentLabel: _displayPaymentLabel,
       );
     }
@@ -160,24 +187,18 @@ class _AppointmentDetailScreenState
         onRetry: () => ref.invalidate(bookingProvider(id)),
         builder: (b) {
           final a = b.appointment;
-          final profile = b.customer.profile;
-          final notes = present(profile.treatmentNotes);
-          final allergy = present(profile.allergyAlert);
-          final shape = present(profile.preferredNailShape);
+          final allergy = present(b.customer.profile.allergyAlert);
           final amountCtrl = _amountFor(b);
 
-          Widget metaRow(String label, String value) => Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: ManisSpace.s2,
-            runSpacing: 2,
-            children: [
-              Text(label, style: text.labelMedium?.copyWith(color: c.inkMuted)),
-              Text(
-                value,
-                style: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          Widget fieldLabel(String label) => Padding(
+            padding: const EdgeInsets.only(top: ManisSpace.s3, bottom: 4),
+            child: Text(
+              label,
+              style: text.labelMedium?.copyWith(
+                color: c.inkMuted,
+                fontWeight: FontWeight.w600,
               ),
-            ],
+            ),
           );
 
           return Readable(
@@ -200,81 +221,30 @@ class _AppointmentDetailScreenState
                   child: Padding(
                     padding: const EdgeInsets.all(ManisSpace.s3),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Wrap(
-                          spacing: ManisSpace.s2,
-                          runSpacing: ManisSpace.s2,
-                          children: [
-                            StatusLabel.appointment(a.status),
-                            StatusLabel.deposit(a.depositStatus),
-                            if (shape != null) StatusLabel('Shape: $shape'),
-                          ],
-                        ),
+                        StatusLabel.appointment(a.status),
                         const SizedBox(height: ManisSpace.s3),
-                        Semantics(
-                          button: a.customerId != null,
-                          label: 'Customer ${b.customer.name}',
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: a.customerId == null
-                                ? null
-                                : () =>
-                                      context.go('/customers/${a.customerId}'),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          b.customer.name,
-                                          style: text.titleSmall,
-                                        ),
-                                        if (b.customer.whatsappPhone.isNotEmpty)
-                                          Text(
-                                            b.customer.whatsappPhone,
-                                            style: text.bodySmall,
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (a.customerId != null)
-                                    Icon(
-                                      CupertinoIcons.chevron_forward,
-                                      size: 18,
-                                      color: c.inkMuted,
-                                    ),
-                                ],
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: ManisSpace.s2,
+                          runSpacing: 2,
+                          children: [
+                            Text(
+                              'Booked through',
+                              style: text.labelMedium?.copyWith(
+                                color: c.inkMuted,
                               ),
                             ),
-                          ),
+                            Text(
+                              'WhatsApp',
+                              style: text.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
-                        const Divider(height: ManisSpace.s4),
-                        metaRow(
-                          'Deposit',
-                          a.depositStatus == DepositStatus.received
-                              ? 'RM 15.00 · Touch ’n Go'
-                              : a.depositStatus.label,
-                        ),
-                        const SizedBox(height: 10),
-                        metaRow('Booked through', 'WhatsApp'),
-                        const SizedBox(height: 10),
-                        metaRow(
-                          'Service details',
-                          '${b.service.serviceType} · up to '
-                              '${b.service.durationMax} min · '
-                              '${formatRm(b.service.priceRm)}',
-                        ),
-                        if (notes != null) ...[
-                          const SizedBox(height: 10),
-                          metaRow('Remarks', notes),
-                        ],
                       ],
                     ),
                   ),
@@ -290,27 +260,12 @@ class _AppointmentDetailScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: ManisSpace.s2,
-                          runSpacing: 2,
-                          children: [
-                            Text(
-                              'Allergy notes',
-                              style: text.labelMedium?.copyWith(
-                                color: c.danger,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              'Allergy: $allergy',
-                              style: text.labelMedium?.copyWith(
-                                color: c.danger,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
+                        Text(
+                          'Allergy notes',
+                          style: text.labelMedium?.copyWith(
+                            color: c.danger,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -340,15 +295,7 @@ class _AppointmentDetailScreenState
                             'adds the visit to ${b.customer.name}’s history.',
                             style: text.bodySmall?.copyWith(fontSize: 13),
                           ),
-                          const SizedBox(height: ManisSpace.s3),
-                          Text(
-                            'Final amount',
-                            style: text.labelMedium?.copyWith(
-                              color: c.inkMuted,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
+                          fieldLabel('Final amount'),
                           TextFormField(
                             controller: amountCtrl,
                             keyboardType: const TextInputType.numberWithOptions(
@@ -360,15 +307,32 @@ class _AppointmentDetailScreenState
                               errorText: _amountError,
                             ),
                           ),
-                          const SizedBox(height: ManisSpace.s3),
-                          Text(
-                            'Payment method',
-                            style: text.labelMedium?.copyWith(
-                              color: c.inkMuted,
-                              fontWeight: FontWeight.w600,
+                          fieldLabel('Gel polish used (brand)'),
+                          TextFormField(
+                            key: const ValueKey('pos_gel_brand_field'),
+                            controller: _brandController,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(
+                              hintText: 'e.g. Sephora',
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          fieldLabel('Colour code'),
+                          TextFormField(
+                            key: const ValueKey('pos_colour_code_field'),
+                            controller: _colourController,
+                            decoration: const InputDecoration(
+                              hintText: 'e.g. #FFFFFF',
+                            ),
+                          ),
+                          fieldLabel('Add-on (optional)'),
+                          TextFormField(
+                            key: const ValueKey('pos_add_on_field'),
+                            controller: _addOnController,
+                            decoration: const InputDecoration(
+                              hintText: 'e.g. Glitter, Cuticle cut',
+                            ),
+                          ),
+                          fieldLabel('Payment method'),
                           Container(
                             decoration: BoxDecoration(
                               color: c.surfaceRaised,
@@ -485,7 +449,7 @@ class _AppointmentDetailScreenState
                                 ),
                               ),
                               Text(
-                                '${_hasProofPhoto ? 1 : 0} / 1 photo · UI-only',
+                                '${_photoPath == null ? 0 : 1} / 1 photo',
                                 style: text.labelMedium?.copyWith(
                                   color: c.inkMuted,
                                   fontWeight: FontWeight.w600,
@@ -494,9 +458,13 @@ class _AppointmentDetailScreenState
                             ],
                           ),
                           const SizedBox(height: 6),
+                          if (_photoPath case final path?) ...[
+                            _NailPhoto(path: path, height: 140),
+                            const SizedBox(height: 6),
+                          ],
                           Semantics(
                             button: true,
-                            label: _hasProofPhoto
+                            label: _photoPath != null
                                 ? 'Remove proof of service photo'
                                 : 'Add proof of service photo',
                             child: Material(
@@ -507,17 +475,19 @@ class _AppointmentDetailScreenState
                               ),
                               clipBehavior: Clip.antiAlias,
                               child: InkWell(
-                                onTap: () => setState(
-                                  () => _hasProofPhoto = !_hasProofPhoto,
-                                ),
+                                onTap: !enabled
+                                    ? null
+                                    : _photoPath != null
+                                    ? () => setState(() => _photoPath = null)
+                                    : _pickPhoto,
                                 child: ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     minHeight: 48,
                                   ),
                                   child: Center(
                                     child: Text(
-                                      _hasProofPhoto
-                                          ? '✓ Photo attached (UI-only preview)'
+                                      _photoPath != null
+                                          ? 'Remove photo'
                                           : '+ Add photo',
                                       style: text.labelLarge?.copyWith(
                                         color: c.action,
@@ -558,19 +528,55 @@ class _AppointmentDetailScreenState
   }
 }
 
+/// On-device nail result photo; shows a placeholder if the file is unreadable.
+class _NailPhoto extends StatelessWidget {
+  const _NailPhoto({required this.path, required this.height});
+  final String path;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ManisColors.of(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: LayoutBuilder(
+        builder: (context, box) => Image.file(
+          File(path),
+          width: double.infinity,
+          height: height,
+          fit: BoxFit.cover,
+          cacheWidth: (box.maxWidth * MediaQuery.devicePixelRatioOf(context))
+              .round(),
+          semanticLabel: 'Nail result photo',
+          errorBuilder: (_, _, _) => Container(
+            height: height,
+            color: c.blushSoft,
+            alignment: Alignment.center,
+            child: Icon(CupertinoIcons.photo, color: c.action, size: 28),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SaleRecordedView extends StatelessWidget {
   const _SaleRecordedView({
     required this.sale,
     required this.booking,
-    required this.hasProofPhoto,
-    required this.tngRefController,
+    required this.photoPath,
+    required this.gelBrand,
+    required this.colourCode,
+    required this.addOns,
     required this.displayPaymentLabel,
   });
 
   final Sale sale;
   final Booking booking;
-  final bool hasProofPhoto;
-  final TextEditingController tngRefController;
+  final String? photoPath;
+  final String? gelBrand;
+  final String? colourCode;
+  final String? addOns;
   final String Function(PaymentMethod) displayPaymentLabel;
 
   @override
@@ -578,6 +584,11 @@ class _SaleRecordedView extends StatelessWidget {
     final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
     final isCash = sale.paymentMethod == PaymentMethod.cash;
+    final products = [
+      if (gelBrand != null) ('Gel Polish Used', gelBrand!),
+      if (colourCode != null) ('Colour Code', colourCode!),
+      if (addOns != null) ('Add-ons', addOns!),
+    ];
 
     Widget ledgerRow(String left, String right, {bool bold = false}) => Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -600,156 +611,66 @@ class _SaleRecordedView extends StatelessWidget {
       ],
     );
 
+    Widget sectionCard(String title, List<Widget> rows) => Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: text.labelSmall?.copyWith(color: c.inkMuted)),
+            const SizedBox(height: ManisSpace.s2),
+            ...rows,
+          ],
+        ),
+      ),
+    );
+
+    const divider = Padding(
+      padding: EdgeInsets.symmetric(vertical: ManisSpace.s3),
+      child: Divider(height: 1),
+    );
+
     return Scaffold(
       appBar: AppBar(title: const Text('Sale Recorded')),
       body: Readable(
         builder: (context, insets) => ListView(
           padding: insets,
           children: [
-            if (isCash) ...[
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(ManisSpace.s4),
-                  child: Column(
-                    children: [
-                      const StatusLabel(
-                        'Cash Payment Recorded',
-                        tone: Tone.success,
-                      ),
-                      const SizedBox(height: ManisSpace.s3),
-                      Text(
-                        formatRm(sale.amountRm),
-                        style: text.displayMedium?.copyWith(fontSize: 32),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${formatDate(mytDayOf(sale.paidAt))} · '
-                        '${formatTime(sale.paidAt)}',
-                        style: text.bodySmall,
-                      ),
-                      const SizedBox(height: ManisSpace.s3),
-                      _CashTenderedSummary(due: sale.amountRm),
-                    ],
-                  ),
-                ),
+            sectionCard('SALE & BOOKING LEDGER', [
+              ledgerRow('Customer', booking.customer.name),
+              const SizedBox(height: 8),
+              ledgerRow(
+                'Payment Method',
+                sale.paymentMethod == null
+                    ? '—'
+                    : displayPaymentLabel(sale.paymentMethod!),
               ),
+              divider,
+              ledgerRow(
+                booking.service.name,
+                formatRm(booking.service.priceRm),
+              ),
+              if (addOns != null) ...[
+                const SizedBox(height: 8),
+                ledgerRow('Add-ons', addOns!),
+              ],
+              divider,
+              ledgerRow(
+                isCash ? 'Total' : 'Total Due',
+                formatRm(sale.amountRm),
+                bold: true,
+              ),
+            ]),
+            if (products.isNotEmpty) ...[
               const SizedBox(height: ManisSpace.s3),
+              sectionCard('PRODUCT USED', [
+                for (final (label, value) in products) ...[
+                  ledgerRow(label, value),
+                  const SizedBox(height: 4),
+                ],
+              ]),
             ],
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'SALE & BOOKING LEDGER',
-                      style: text.labelSmall?.copyWith(color: c.inkMuted),
-                    ),
-                    const SizedBox(height: ManisSpace.s3),
-                    ledgerRow('Customer', booking.customer.name),
-                    const SizedBox(height: 8),
-                    ledgerRow(
-                      'Payment Method',
-                      sale.paymentMethod == null
-                          ? '—'
-                          : displayPaymentLabel(sale.paymentMethod!),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: ManisSpace.s3),
-                      child: Divider(height: 1),
-                    ),
-                    ledgerRow(booking.service.name, formatRm(sale.amountRm)),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: ManisSpace.s3),
-                      child: Divider(height: 1),
-                    ),
-                    ledgerRow(
-                      isCash ? 'Net Sale Recorded' : 'Total Due',
-                      formatRm(sale.amountRm),
-                      bold: true,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (!isCash) ...[
-              const SizedBox(height: ManisSpace.s3),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Scan Touch ’n Go eWallet QR',
-                        style: text.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.all(ManisSpace.s3),
-                        decoration: BoxDecoration(
-                          color: c.surface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: c.line),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              'Salon Merchant Account',
-                              style: text.labelLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              formatRm(sale.amountRm),
-                              style: text.headlineSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Ask customer to scan QR and show the TNG receipt.',
-                              textAlign: TextAlign.center,
-                              style: text.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: ManisSpace.s3),
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: ManisSpace.s2,
-                        runSpacing: 2,
-                        children: [
-                          Text(
-                            'TNG Reference ID',
-                            style: text.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            'Last 6 digits (Optional · UI-only)',
-                            style: text.bodySmall,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: tngRefController,
-                        decoration: const InputDecoration(
-                          hintText: 'Enter last 6 digits',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-            if (hasProofPhoto) ...[
+            if (photoPath case final path?) ...[
               const SizedBox(height: ManisSpace.s3),
               Card(
                 child: Padding(
@@ -757,40 +678,11 @@ class _SaleRecordedView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: ManisSpace.s2,
-                        runSpacing: 2,
-                        children: [
-                          Text('Nail-art picture', style: text.titleSmall),
-                          Text(
-                            '1 photo · UI-only',
-                            style: text.labelMedium?.copyWith(color: c.action),
-                          ),
-                        ],
-                      ),
+                      Text('Nail-art picture', style: text.titleSmall),
                       const SizedBox(height: 8),
-                      Container(
-                        height: 89,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: c.blushSoft,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          CupertinoIcons.photo,
-                          color: c.action,
-                          size: 28,
-                        ),
-                      ),
+                      _NailPhoto(path: path, height: 146),
                       const SizedBox(height: 6),
                       Text(booking.service.name, style: text.labelMedium),
-                      Text(
-                        formatDate(mytDayOf(sale.paidAt)),
-                        style: text.bodySmall,
-                      ),
                     ],
                   ),
                 ),
@@ -800,118 +692,22 @@ class _SaleRecordedView extends StatelessWidget {
             FilledButton(
               onPressed: () => showSnack(
                 ScaffoldMessenger.of(context),
-                'Receipt preview ready (UI-only — no PDF storage configured).',
+                "Receipt download isn't available yet.",
               ),
               child: const Text('Download Receipt'),
             ),
             const SizedBox(height: ManisSpace.s3),
             OutlinedButton(
-              onPressed: () {
-                if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
-                } else {
-                  context.go('/schedule');
-                }
-              },
+              onPressed: () => showSnack(
+                ScaffoldMessenger.of(context),
+                "Receipt sharing isn't available yet.",
+              ),
               style: OutlinedButton.styleFrom(foregroundColor: c.action),
-              child: const Text('Back to Schedule'),
+              child: const Text('Share Receipt'),
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Cash summary for the Sale Recorded receipt. The tendered amount defaults to
-/// the exact amount due; the owner may type a larger amount to preview change.
-/// UI-only: public.sales has no tendered/change columns.
-class _CashTenderedSummary extends StatefulWidget {
-  const _CashTenderedSummary({required this.due});
-
-  final double due;
-
-  @override
-  State<_CashTenderedSummary> createState() => _CashTenderedSummaryState();
-}
-
-class _CashTenderedSummaryState extends State<_CashTenderedSummary> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ManisColors.of(context);
-    final text = Theme.of(context).textTheme;
-    final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
-    final typed = double.tryParse(_controller.text.trim());
-    final tendered = (typed != null && typed >= widget.due)
-        ? typed
-        : widget.due;
-    final change = tendered - widget.due;
-
-    Widget cell(String label, String value, {Color? valueColor}) => Column(
-      children: [
-        Text(label, style: text.bodySmall?.copyWith(color: c.ink)),
-        const SizedBox(height: 2),
-        Text(value, style: text.titleSmall?.copyWith(color: valueColor)),
-      ],
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: ManisSpace.s4,
-            vertical: ManisSpace.s3,
-          ),
-          decoration: BoxDecoration(
-            color: c.blushSoft,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: largeText
-              ? Column(
-                  children: [
-                    cell('Cash Tendered', formatRm(tendered)),
-                    const SizedBox(height: ManisSpace.s2),
-                    cell(
-                      'Change Returned',
-                      formatRm(change),
-                      valueColor: c.success,
-                    ),
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(child: cell('Cash Tendered', formatRm(tendered))),
-                    Container(width: 1.5, height: 28, color: c.action),
-                    Expanded(
-                      child: cell(
-                        'Change Returned',
-                        formatRm(change),
-                        valueColor: c.success,
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-        const SizedBox(height: ManisSpace.s2),
-        TextField(
-          controller: _controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            labelText: 'Cash tendered (optional · UI-only)',
-            hintText: 'Defaults to the exact amount due',
-          ),
-        ),
-      ],
     );
   }
 }
