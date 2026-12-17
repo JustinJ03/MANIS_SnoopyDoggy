@@ -16,7 +16,6 @@ class WelcomeScreen extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF9FA),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
