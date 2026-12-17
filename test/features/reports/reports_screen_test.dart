@@ -100,9 +100,17 @@ void main() {
 
     // Seeded this month: 60+120+60+90+70+110+60.
     expect(find.text('RM 570.00'), findsOneWidget);
-    expect(find.text('7 completed'), findsOneWidget);
-    expect(find.text('Manicure'), findsOneWidget);
-    expect(find.text('RM 500.00 · 88%'), findsOneWidget);
+    expect(find.text('Completed appointments'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    // No month-wide cancelled query yet: shown as "—", never a made-up number.
+    expect(find.text('Cancelled appointments'), findsOneWidget);
+    expect(find.text('Total expenses'), findsOneWidget);
+    expect(find.text('Total net profit'), findsOneWidget);
+    expect(find.text('By services'), findsOneWidget);
+    expect(find.text('Manicure · 6'), findsOneWidget);
+    expect(find.text('RM 500.00'), findsOneWidget);
+    expect(find.text('Pedicure · 1'), findsOneWidget);
+    expect(find.text('RM 70.00'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();

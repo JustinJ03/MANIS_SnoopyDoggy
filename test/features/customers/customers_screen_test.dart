@@ -72,9 +72,14 @@ void main() {
       expect(find.text('PAYMENT SUMMARY'), findsOneWidget);
       expect(find.text('Total Paid'), findsOneWidget);
       expect(find.text('Deposit'), findsNothing);
-      // No stored product or photo data for past bookings yet.
+      // No stored product data for past bookings yet; receipt photo card shows
+      // empty state when sale.image is null.
       expect(find.text('PRODUCT USED'), findsNothing);
-      expect(find.text('Nail-art picture'), findsNothing);
+      expect(find.text('Nail-art picture'), findsOneWidget);
+      expect(
+        find.text('No nail-art photo attached to this receipt.'),
+        findsOneWidget,
+      );
 
       final downloadBtn = find.text('Download Receipt');
       await tester.ensureVisible(downloadBtn);

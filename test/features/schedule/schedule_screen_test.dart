@@ -77,7 +77,7 @@ void main() {
     expect(find.text('4 of 5 slots free'), findsOneWidget); // BR-01/BR-02
   });
 
-  testWidgets('List view: week of Confirmed bookings, Free slots, Add slot', (
+  testWidgets('List view: week of Confirmed bookings and Free slots', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -99,14 +99,10 @@ void main() {
       expect(find.text(status), findsNothing);
     }
     expect(find.text('Free slots'), findsOneWidget);
-    expect(find.text('Manage slots ›'), findsNothing); // calendar only (160:24)
-
-    final addBtn = find.widgetWithText(FilledButton, '+ Add slot');
-    await tester.ensureVisible(addBtn);
-    await tester.pumpAndSettle();
-    await tester.tap(addBtn);
-    await tester.pumpAndSettle();
-    expect(find.text('New free slot'), findsOneWidget);
+    // Calendar-only action controls stay hidden in List view.
+    expect(find.text('Manage slots ›'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '+ Manual booking'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '+ Add slot'), findsNothing);
   });
 
   testWidgets('Manage slots renders at 360 dp, 2x text; cards are buttons', (

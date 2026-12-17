@@ -68,6 +68,11 @@ abstract interface class AppointmentRepository {
     required DateTime startAt,
     required DateTime endAt,
   });
+
+  /// Confirms a customer's reschedule request via [Appointment.rescheduled]:
+  /// the booking moves to the requested time. Throws [StateError] when there
+  /// is no reschedule request.
+  Future<Appointment> approveReschedule(String appointmentId);
 }
 
 abstract interface class CustomerRepository {

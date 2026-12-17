@@ -361,9 +361,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                               builder: (_) => SlotFormScreen(initialDay: day),
                             ),
                           ),
+                          child: const Text('+ Add slot'),
                         ),
-                        child: const Text('+ Add slot'),
-                      ),
+                      ],
                     ],
                   );
                 },

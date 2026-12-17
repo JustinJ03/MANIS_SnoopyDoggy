@@ -193,7 +193,9 @@ class _AppointmentDetailScreenState
         sale: _recordedSale!,
         booking: _recordedBooking!,
         localPhotoPath: _proofPhotoPath,
-        tngRefController: _tngRefController,
+        gelBrand: present(_brandController.text),
+        colourCode: present(_colourController.text),
+        addOns: present(_addOnController.text),
         displayPaymentLabel: _displayPaymentLabel,
       );
     }
@@ -210,8 +212,25 @@ class _AppointmentDetailScreenState
         onRetry: () => ref.invalidate(bookingProvider(id)),
         builder: (b) {
           final a = b.appointment;
-          final allergy = present(b.customer.profile.allergyAlert);
+          final profile = b.customer.profile;
+          final notes = present(profile.treatmentNotes);
+          final allergy = present(profile.allergyAlert);
+          final shape = present(profile.preferredNailShape);
           final amountCtrl = _amountFor(b);
+
+          Widget metaRow(String label, String value) => Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: ManisSpace.s2,
+            runSpacing: 2,
+            children: [
+              Text(label, style: text.labelMedium?.copyWith(color: c.inkMuted)),
+              Text(
+                value,
+                style: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
+          );
 
           Widget fieldLabel(String label) => Padding(
             padding: const EdgeInsets.only(top: ManisSpace.s3, bottom: 4),
@@ -244,20 +263,57 @@ class _AppointmentDetailScreenState
                   child: Padding(
                     padding: const EdgeInsets.all(ManisSpace.s3),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        StatusLabel.appointment(a.status),
-                        const SizedBox(height: ManisSpace.s3),
                         Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: ManisSpace.s2,
-                          runSpacing: 2,
+                          runSpacing: ManisSpace.s2,
                           children: [
-                            Text(
-                              'Booked through',
-                              style: text.labelMedium?.copyWith(
-                                color: c.inkMuted,
+                            StatusLabel.appointment(a.status),
+                            StatusLabel.deposit(a.depositStatus),
+                            if (shape != null) StatusLabel('Shape: $shape'),
+                          ],
+                        ),
+                        const SizedBox(height: ManisSpace.s3),
+                        Semantics(
+                          button: a.customerId != null,
+                          label: 'Customer ${b.customer.name}',
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: a.customerId == null
+                                ? null
+                                : () =>
+                                      context.go('/customers/${a.customerId}'),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          b.customer.name,
+                                          style: text.titleSmall,
+                                        ),
+                                        if (b.customer.whatsappPhone.isNotEmpty)
+                                          Text(
+                                            b.customer.whatsappPhone,
+                                            style: text.bodySmall,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (a.customerId != null)
+                                    Icon(
+                                      CupertinoIcons.chevron_forward,
+                                      size: 18,
+                                      color: c.inkMuted,
+                                    ),
+                                ],
                               ),
                             ),
                           ),
@@ -278,6 +334,10 @@ class _AppointmentDetailScreenState
                               '${b.service.durationMax} min · '
                               '${formatRm(b.service.priceRm)}',
                         ),
+                        if (notes != null) ...[
+                          const SizedBox(height: 10),
+                          metaRow('Remarks', notes),
+                        ],
                       ],
                     ),
                   ),
@@ -293,12 +353,27 @@ class _AppointmentDetailScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Allergy notes',
-                          style: text.labelMedium?.copyWith(
-                            color: c.danger,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: ManisSpace.s2,
+                          runSpacing: 2,
+                          children: [
+                            Text(
+                              'Allergy notes',
+                              style: text.labelMedium?.copyWith(
+                                color: c.danger,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              'Allergy: $allergy',
+                              style: text.labelMedium?.copyWith(
+                                color: c.danger,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -491,48 +566,47 @@ class _AppointmentDetailScreenState
                             ],
                           ),
                           const SizedBox(height: 6),
-                          if (_proofPhotoPath case final photoPath?) ...[
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.file(
-                                File(photoPath),
-                                height: 160,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
+                          if (_proofPhotoPath case final path?) ...[
+                            _NailPhoto(path: path, height: 140),
+                            const SizedBox(height: 6),
+                          ],
+                          Semantics(
+                            button: true,
+                            label: _proofPhotoPath != null
+                                ? 'Remove proof of service photo'
+                                : 'Add proof of service photo',
+                            child: Material(
+                              color: c.blushSoft,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                side: BorderSide(color: c.lineStrong),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: !enabled
+                                    ? null
+                                    : _proofPhotoPath != null
+                                    ? () =>
+                                          setState(() => _proofPhotoPath = null)
+                                    : _pickProofPhoto,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      _proofPhotoPath != null
+                                          ? 'Remove photo'
+                                          : '+ Add photo',
+                                      style: text.labelLarge?.copyWith(
+                                        color: c.action,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 8),
-                          ],
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: enabled ? _pickProofPhoto : null,
-                                  icon: const Icon(
-                                    CupertinoIcons.photo_on_rectangle,
-                                  ),
-                                  label: Text(
-                                    _proofPhotoPath == null
-                                        ? '+ Add photo'
-                                        : 'Change photo',
-                                  ),
-                                ),
-                              ),
-                              if (_proofPhotoPath != null) ...[
-                                const SizedBox(width: 8),
-                                OutlinedButton(
-                                  onPressed: enabled
-                                      ? () => setState(
-                                          () => _proofPhotoPath = null,
-                                        )
-                                      : null,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: c.danger,
-                                  ),
-                                  child: const Text('Remove'),
-                                ),
-                              ],
-                            ],
                           ),
                           const SizedBox(height: ManisSpace.s3),
                           FilledButton(
@@ -604,14 +678,18 @@ class _SaleRecordedView extends StatelessWidget {
     required this.sale,
     required this.booking,
     required this.localPhotoPath,
-    required this.tngRefController,
+    required this.gelBrand,
+    required this.colourCode,
+    required this.addOns,
     required this.displayPaymentLabel,
   });
 
   final Sale sale;
   final Booking booking;
   final String? localPhotoPath;
-  final TextEditingController tngRefController;
+  final String? gelBrand;
+  final String? colourCode;
+  final String? addOns;
   final String Function(PaymentMethod) displayPaymentLabel;
 
   @override
@@ -619,9 +697,13 @@ class _SaleRecordedView extends StatelessWidget {
     final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
     final isCash = sale.paymentMethod == PaymentMethod.cash;
-    final hasImage =
-        (sale.image != null && sale.image!.isNotEmpty) ||
-        localPhotoPath != null;
+    final remoteImage = present(sale.image);
+    final hasImage = remoteImage != null || localPhotoPath != null;
+    final products = [
+      if (gelBrand != null) ('Gel Polish Used', gelBrand!),
+      if (colourCode != null) ('Colour Code', colourCode!),
+      if (addOns != null) ('Add-ons', addOns!),
+    ];
 
     Widget ledgerRow(String left, String right, {bool bold = false}) => Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -725,22 +807,19 @@ class _SaleRecordedView extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: sale.image != null && sale.image!.isNotEmpty
-                            ? Image.network(
-                                sale.image!,
-                                height: 180,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                              )
-                            : Image.file(
-                                File(localPhotoPath!),
-                                height: 180,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                              ),
-                      ),
+                      if (remoteImage != null)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.network(
+                            remoteImage,
+                            height: 146,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            semanticLabel: 'Nail result photo',
+                          ),
+                        )
+                      else
+                        _NailPhoto(path: localPhotoPath!, height: 146),
                       const SizedBox(height: 6),
                       Text(booking.service.name, style: text.labelMedium),
                     ],

@@ -33,36 +33,35 @@ Future<void> tapText(WidgetTester tester, String label) async {
 }
 
 void main() {
-  testWidgets(
-    'UI-04 shows Figma appointment detail with no deposit, allergy card, '
-    'and product fields',
-    (tester) async {
-      await openDetail(tester, 'Aina Sofea');
-      expect(find.text('Appointment detail'), findsOneWidget);
-      expect(find.text('Confirmed'), findsOneWidget);
-      expect(find.text('Booked through'), findsOneWidget);
-      expect(find.text('WhatsApp'), findsOneWidget);
-      expect(find.textContaining('Deposit'), findsNothing);
-      expect(find.text('Allergy notes'), findsOneWidget);
-      expect(find.textContaining('Use acetone-free remover.'), findsNothing);
-      expect(
-        find.text(
-          'Acetone sensitivity recorded. Review treatment notes before '
-          'starting.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Gel Manicure'), findsWidgets);
-      expect(find.text('Complete appointment'), findsOneWidget);
-      expect(find.text('Final amount'), findsOneWidget);
-      expect(find.text('Gel polish used (brand)'), findsOneWidget);
-      expect(find.text('Colour code'), findsOneWidget);
-      expect(find.text('Add-on (optional)'), findsOneWidget);
-      expect(find.text('Payment method'), findsOneWidget);
-      expect(find.text('0 / 1 photo'), findsOneWidget);
-      expect(find.text('+ Add photo'), findsOneWidget);
-    },
-  );
+  testWidgets('UI-04 shows Figma appointment detail, deposit, allergy card, '
+      'and product fields', (tester) async {
+    await openDetail(tester, 'Aina Sofea');
+    expect(find.text('Appointment detail'), findsOneWidget);
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Deposit received'), findsOneWidget);
+    expect(find.text('Booked through'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('+60123456701'), findsOneWidget);
+    expect(find.text('Allergy notes'), findsOneWidget);
+    expect(find.text('Allergy: Acetone'), findsOneWidget);
+    expect(find.textContaining('Use acetone-free remover.'), findsOneWidget);
+    expect(
+      find.text(
+        'Acetone sensitivity recorded. Review treatment notes before '
+        'starting.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Gel Manicure'), findsWidgets);
+    expect(find.text('Complete appointment'), findsOneWidget);
+    expect(find.text('Final amount'), findsOneWidget);
+    expect(find.text('Gel polish used (brand)'), findsOneWidget);
+    expect(find.text('Colour code'), findsOneWidget);
+    expect(find.text('Add-on (optional)'), findsOneWidget);
+    expect(find.text('Payment method'), findsOneWidget);
+    expect(find.text('0 / 1 photo'), findsOneWidget);
+    expect(find.text('+ Add photo'), findsOneWidget);
+  });
 
   testWidgets('requires selecting a payment method before recording sale', (
     tester,

@@ -391,12 +391,40 @@ class ManageSlotsScreen extends ConsumerWidget {
                               dayAppointments: appointments,
                             ),
                           ),
-                          Text(
-                            'View details ›',
-                            style: text.labelMedium?.copyWith(
-                              color: c.action,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: ManisSpace.s3,
+                            vertical: ManisSpace.s3,
+                          ),
+                          // Wrap: at large text the pill and link drop below
+                          // the time instead of overflowing.
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: ManisSpace.s2,
+                            runSpacing: ManisSpace.s2,
+                            children: [
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(slot.timeLabel, style: text.titleSmall),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    formatDate(slot.mytDay),
+                                    style: text.bodySmall,
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                'View details ›',
+                                style: text.labelMedium?.copyWith(
+                                  color: c.action,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
