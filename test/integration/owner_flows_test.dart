@@ -36,9 +36,9 @@ Future<void> _logIn(WidgetTester tester) async {
 }
 
 Future<void> _confirm(WidgetTester tester, String customer) async {
-  await tester.tap(inCard(customer, find.text('Confirm RM15 deposit')));
+  await tester.tap(inCard(customer, find.text('Accept')));
   await tester.pumpAndSettle();
-  await tapAlert(tester, 'Confirm');
+  await tapAlert(tester, 'Accept');
 }
 
 Future<void> _reject(WidgetTester tester, String customer) async {
@@ -54,14 +54,12 @@ void main() {
     await openLogin(tester);
     await _logIn(tester);
     expect(find.text('2 of 5 slots free'), findsOneWidget);
-    expect(inCard('Tan Mei Ling', find.text('Pending')), findsOneWidget);
+    // Her Pending request is on Requests only, not the schedule.
+    expect(find.text('Tan Mei Ling'), findsNothing);
 
     await goTab(tester, 'Requests');
     await _confirm(tester, 'Tan Mei Ling');
-    expect(
-      find.text('Confirmed Tan Mei Ling. Deposit received.'),
-      findsOneWidget,
-    );
+    expect(find.text("Accepted Tan Mei Ling's booking."), findsOneWidget);
 
     await goTab(tester, 'Schedule');
     expect(inCard('Tan Mei Ling', find.text('Confirmed')), findsOneWidget);
@@ -99,14 +97,16 @@ void main() {
     for (final name in ['Tan Mei Ling', 'Priya Raj', 'Sarah Lim']) {
       await _confirm(tester, name);
     }
-    await tester.tap(inCard('Aina Sofea', find.text('Approve cancellation')));
+    await tester.tap(inCard('Aina Sofea', find.text('Confirm Cancellation')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Approve'));
+    await tapAlert(tester, 'Confirm');
+    await tester.tap(inCard('Nurul Izzah', find.text('Confirm Reschedule')));
     await tester.pumpAndSettle();
+    await tapAlert(tester, 'Confirm');
 
     expect(find.text('No new requests'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(Badge), matching: find.text('4')),
+      find.descendant(of: find.byType(Badge), matching: find.text('5')),
       findsNothing,
     );
   });
@@ -141,7 +141,7 @@ void main() {
       );
       await goTab(tester, 'Requests');
       final confirm = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Confirm RM15 deposit').first,
+        find.widgetWithText(FilledButton, 'Accept').first,
       );
       expect(confirm.onPressed, isNull);
     },
@@ -166,10 +166,7 @@ void main() {
             find
                 .descendant(
                   of: cardOf('Tan Mei Ling'),
-                  matching: find.widgetWithText(
-                    FilledButton,
-                    'Confirm RM15 deposit',
-                  ),
+                  matching: find.widgetWithText(FilledButton, 'Accept'),
                 )
                 .first,
           )

@@ -23,7 +23,8 @@ class StatusLabel extends StatelessWidget {
           AppointmentStatus.confirmed => Tone.success,
           AppointmentStatus.completed => Tone.neutral,
           AppointmentStatus.cancelled => Tone.danger,
-          AppointmentStatus.cancellationRequested => Tone.warning,
+          AppointmentStatus.cancellationRequested ||
+          AppointmentStatus.rescheduleRequested => Tone.warning,
         },
       );
 

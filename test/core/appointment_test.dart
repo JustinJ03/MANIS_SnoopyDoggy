@@ -18,6 +18,7 @@ void main() {
   const p = AppointmentStatus.pending, c = AppointmentStatus.confirmed;
   const done = AppointmentStatus.completed, x = AppointmentStatus.cancelled;
   const cr = AppointmentStatus.cancellationRequested;
+  const rr = AppointmentStatus.rescheduleRequested;
 
   test('BR-07: only the allowed status changes', () {
     final allowed = {
@@ -26,8 +27,11 @@ void main() {
       (c, done),
       (c, x),
       (c, cr),
+      (c, rr),
       (cr, x),
       (cr, c),
+      (rr, x),
+      (rr, c),
     };
     for (final from in AppointmentStatus.values) {
       for (final to in AppointmentStatus.values) {
@@ -42,6 +46,30 @@ void main() {
     final confirmed = appt(p).moveTo(c, depositStatus: DepositStatus.received);
     expect(confirmed.status, c);
     expect(confirmed.depositStatus, DepositStatus.received);
+  });
+
+  test('a reschedule request moves to the requested time when confirmed', () {
+    final from = DateTime.utc(2026, 11, 22, 2),
+        to = DateTime.utc(2026, 11, 23, 10);
+    final request = Appointment(
+      appointmentId: 'a',
+      customerId: 'c',
+      serviceId: 's',
+      startAt: from,
+      endAt: from.add(const Duration(hours: 2)),
+      status: rr,
+      depositStatus: DepositStatus.received,
+      requestedStartAt: to,
+      requestedEndAt: to.add(const Duration(hours: 2)),
+    );
+    final moved = request.rescheduled();
+    expect(
+      (moved.status, moved.startAt, moved.requestedStartAt),
+      (c, to, null),
+    );
+    final kept = request.moveTo(c);
+    expect((kept.startAt, kept.requestedStartAt), (from, null));
+    expect(() => appt(c).rescheduled(), throwsStateError);
   });
 
   test('BR-02: Pending and Confirmed count toward the 5-per-day cap', () {

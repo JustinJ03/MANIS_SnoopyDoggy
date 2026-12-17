@@ -160,6 +160,18 @@ List<Appointment> seedAppointments([DateTime? now]) {
       AppointmentStatus.cancellationRequested,
       r,
     ),
+    // Asked the bot to move to another day; waiting for the owner (UI-03).
+    Appointment(
+      appointmentId: 'apt-9',
+      customerId: 'cus-3',
+      serviceId: 'svc-4',
+      startAt: at(2, 10, 30),
+      endAt: at(2, 13),
+      status: AppointmentStatus.rescheduleRequested,
+      depositStatus: r,
+      requestedStartAt: at(4, 18, 30),
+      requestedEndAt: at(4, 21),
+    ),
   ];
 }
 

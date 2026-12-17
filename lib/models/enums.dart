@@ -7,7 +7,13 @@ enum AppointmentStatus {
   /// The customer asked the WhatsApp bot to cancel a confirmed booking; the
   /// owner approves (→ Cancelled) or keeps it (→ Confirmed). Not in the
   /// `appointment_status` enum: `appointments.status` is `text`.
-  cancellationRequested('Cancellation Requested');
+  cancellationRequested('Cancellation Requested'),
+
+  /// The customer asked to move a confirmed booking to
+  /// [Appointment.requestedStartAt]; the owner confirms (moves it, stays
+  /// Confirmed) or rejects (→ Confirmed at the old time). UI only until
+  /// backend #47 stores reschedule requests.
+  rescheduleRequested('Reschedule Requested');
 
   const AppointmentStatus(this.label);
 
@@ -18,6 +24,7 @@ enum AppointmentStatus {
   /// Accepts spellings like `cancel_requested` or `Pending Cancellation`.
   static AppointmentStatus parse(Object? raw) {
     final s = raw?.toString().trim().toLowerCase() ?? '';
+    if (s.contains('reschedul')) return rescheduleRequested;
     if (isCancellationRequest(s)) return cancellationRequested;
     return switch (s) {
       'confirmed' => confirmed,
@@ -32,21 +39,32 @@ enum AppointmentStatus {
       (lower.contains('request') || lower.contains('pending'));
 
   /// Waiting for the owner on the Requests screen (UI-03).
-  bool get needsOwner => this == pending || this == cancellationRequested;
+  bool get needsOwner =>
+      this == pending ||
+      this == cancellationRequested ||
+      this == rescheduleRequested;
 
   /// BR-01/BR-02: Pending and Confirmed both hold a slot against the daily
-  /// cap; so does a cancellation request until the owner approves it.
+  /// cap; so does a cancellation or reschedule request until the owner
+  /// decides.
   bool get holdsSlot =>
-      this == pending || this == confirmed || this == cancellationRequested;
+      this == pending ||
+      this == confirmed ||
+      this == cancellationRequested ||
+      this == rescheduleRequested;
 
   /// BR-07: Pending → Confirmed → Completed; Pending/Confirmed → Cancelled.
-  /// Confirmed → Cancellation Requested → Cancelled, or back to Confirmed.
-  /// Completed and Cancelled are final.
+  /// Confirmed → Cancellation/Reschedule Requested → Cancelled, or back to
+  /// Confirmed. Completed and Cancelled are final.
   bool canMoveTo(AppointmentStatus next) => switch (this) {
     pending => next == confirmed || next == cancelled,
     confirmed =>
-      next == completed || next == cancelled || next == cancellationRequested,
-    cancellationRequested => next == cancelled || next == confirmed,
+      next == completed ||
+          next == cancelled ||
+          next == cancellationRequested ||
+          next == rescheduleRequested,
+    cancellationRequested ||
+    rescheduleRequested => next == cancelled || next == confirmed,
     completed || cancelled => false,
   };
 }

@@ -13,36 +13,36 @@ void main() {
       expect(find.text(formatMonth(todayMyt())), findsOneWidget);
       expect(find.text('Calendar'), findsOneWidget);
       expect(find.text('List'), findsOneWidget);
-      expect(find.text('Bookings'), findsOneWidget);
-      expect(find.text('Pending'), findsWidgets);
+      expect(find.text('Upcoming bookings and free slots.'), findsOneWidget);
+      expect(find.text('Confirmed'), findsWidgets); // section + pills
       expect(find.text('Free slots'), findsOneWidget);
 
-      // Within Bookings, Confirmed appointments are in start time order.
+      // Confirmed appointments are in start time order, above Free slots.
       final first = tester.getTopLeft(find.text('10:00 AM – 12:00 PM')).dy;
       final second = tester.getTopLeft(find.text('4:00 PM – 7:00 PM')).dy;
       expect(first, lessThan(second));
-      // Pending section sits below Bookings.
-      final pendingTop = tester.getTopLeft(find.text('1:00 PM – 3:30 PM')).dy;
-      expect(second, lessThan(pendingTop));
+      expect(second, lessThan(tester.getTopLeft(find.text('Free slots')).dy));
     },
   );
 
-  testWidgets(
-    'AC-09.3: allergy badge, nail shape, and hold status are visible',
-    (tester) async {
-      await pumpApp(tester);
-      expect(
-        inCard('Aina Sofea', find.text('Allergy: Acetone')),
-        findsOneWidget,
-      );
-      expect(inCard('Aina Sofea', find.text('Shape: Almond')), findsOneWidget);
-      expect(inCard('Tan Mei Ling', find.text('Pending')), findsOneWidget);
-      expect(
-        inCard('Tan Mei Ling', find.text('Slot not held')),
-        findsOneWidget,
-      );
-    },
-  );
+  testWidgets('requests stay on the Requests tab, not the schedule', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    // Tan Mei Ling's Pending request is today, but only Requests shows it.
+    expect(find.text('Tan Mei Ling'), findsNothing);
+    expect(find.text('Pending'), findsNothing);
+    expect(find.textContaining('Slot not held'), findsNothing);
+    expect(find.textContaining('eposit'), findsNothing);
+  });
+
+  testWidgets('AC-09.3: allergy badge and nail shape are visible', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    expect(inCard('Aina Sofea', find.text('Allergy: Acetone')), findsOneWidget);
+    expect(inCard('Aina Sofea', find.text('Shape: Almond')), findsOneWidget);
+  });
 
   testWidgets('free slots count Pending and Confirmed against the cap', (
     tester,
@@ -55,24 +55,88 @@ void main() {
   testWidgets('empty day says "No appointments"', (tester) async {
     await pumpApp(tester);
     for (var i = 0; i < 2; i++) {
-      await tester.tap(find.byTooltip('Next day'));
+      await tester.tap(find.byTooltip('Previous day'));
       await tester.pumpAndSettle();
     }
     expect(find.text('No appointments'), findsOneWidget);
     expect(find.text('5 of 5 slots free'), findsOneWidget);
   });
 
-  testWidgets('List view loads the week schedule across days', (tester) async {
+  testWidgets('a day with only a request is empty but the slot stays held', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    // In two days: Nurul Izzah's Reschedule Requested booking only.
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('Next day'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('No appointments'), findsOneWidget);
+    expect(find.text('Nurul Izzah'), findsNothing);
+    expect(find.text('4 of 5 slots free'), findsOneWidget); // BR-01/BR-02
+  });
+
+  testWidgets('List view: week of Confirmed bookings, Free slots, Add slot', (
+    tester,
+  ) async {
     await pumpApp(tester);
     await tester.tap(find.text('List'));
     await tester.pumpAndSettle();
 
-    // Today's Confirmed booking + another day's booking in the same week
-    // (either yesterday or tomorrow always shares the Mon–Sun week with today).
+    expect(
+      find.text(formatWeekRange(mondayOfWeek(todayMyt()))),
+      findsOneWidget,
+    );
+    expect(find.text('Confirmed'), findsWidgets);
     expect(find.text('Aina Sofea'), findsWidgets);
-    final hasTomorrow = find.text('Sarah Lim').evaluate().isNotEmpty;
-    final hasYesterday = find.text('Completed').evaluate().isNotEmpty;
-    expect(hasTomorrow || hasYesterday, isTrue);
+    // Whatever days share the week, no request status is listed.
+    for (final status in [
+      'Pending',
+      'Cancellation Requested',
+      'Reschedule Requested',
+    ]) {
+      expect(find.text(status), findsNothing);
+    }
+    expect(find.text('Free slots'), findsOneWidget);
+    expect(find.text('Manage slots ›'), findsNothing); // calendar only (160:24)
+
+    final addBtn = find.widgetWithText(FilledButton, '+ Add slot');
+    await tester.ensureVisible(addBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(addBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('New free slot'), findsOneWidget);
+  });
+
+  testWidgets('Manage slots renders at 360 dp, 2x text; cards are buttons', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, size: const Size(360, 740), textScale: 2);
+    final manageBtn = find.text('Manage slots ›');
+    // Lazy list: scroll the schedule until the link is built.
+    await tester.scrollUntilVisible(
+      manageBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(manageBtn);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Open slots'), findsOneWidget);
+    final details = find.text('View details ›');
+    for (var i = 0; i < 10 && details.evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -200));
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSemantics(details.first),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
+    semantics.dispose();
   });
 
   testWidgets(

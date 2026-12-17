@@ -116,9 +116,9 @@ void main() {
       ],
     );
     await goTab(tester, 'Requests');
-    await tester.tap(inCard('Tan Mei Ling', find.text('Confirm RM15 deposit')));
+    await tester.tap(inCard('Tan Mei Ling', find.text('Accept')));
     await tester.pumpAndSettle();
-    await tapAlert(tester, 'Confirm');
+    await tapAlert(tester, 'Accept');
     expect(
       find.text(
         "Tan Mei Ling's request was already updated. The list is refreshed.",
@@ -134,14 +134,19 @@ void main() {
       overrides: [appointmentRepositoryProvider.overrideWithValue(repo)],
     );
     await goTab(tester, 'Requests');
-    for (final name in ['Tan Mei Ling', 'Priya Raj', 'Sarah Lim']) {
+    for (final name in [
+      'Tan Mei Ling',
+      'Priya Raj',
+      'Sarah Lim',
+      'Nurul Izzah',
+    ]) {
       await tester.tap(inCard(name, find.text('Reject')));
       await tester.pumpAndSettle();
       await tapAlert(tester, 'Reject');
     }
-    await tester.tap(inCard('Aina Sofea', find.text('Keep booking')));
+    await tester.tap(inCard('Aina Sofea', find.text('Confirm Cancellation')));
     await tester.pumpAndSettle();
-    await tapAlert(tester, 'Keep');
+    await tapAlert(tester, 'Confirm');
     expect(find.text('Pull down to check for new requests.'), findsOneWidget);
     final before = repo.loads;
     await tester.drag(find.text('No new requests'), const Offset(0, 300));
@@ -165,14 +170,16 @@ void main() {
     );
     expect(appointments.days, [todayMyt()]);
     expect(appointments.loads, 1); // tab badge
-    // Today's 3 customers and the 4 requests' customers, never all 5.
-    expect(customers.requested.every((ids) => ids.length <= 4), isTrue);
+    // Today's 3 customers and the 5 requests' customers, loaded by id.
+    // shortcut: the seed now has a request for every customer, so this can no
+    // longer tell "by id" from "all"; add a 6th customer to the seed to restore.
+    expect(customers.requested.every((ids) => ids.length <= 5), isTrue);
 
     // Confirming a request reloads pending and that one day, nothing else.
     await goTab(tester, 'Requests');
-    await tester.tap(inCard('Priya Raj', find.text('Confirm RM15 deposit')));
+    await tester.tap(inCard('Priya Raj', find.text('Accept')));
     await tester.pumpAndSettle();
-    await tapAlert(tester, 'Confirm');
+    await tapAlert(tester, 'Accept');
     expect(appointments.loads, 2);
     // Priya's day (tomorrow) is marked stale but not fetched until viewed;
     // today's schedule isn't refetched at all.

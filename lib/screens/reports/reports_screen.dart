@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/manis_theme.dart';
 import '../../core/utils/formatters.dart';
-import '../../models/enums.dart';
 import '../../models/sale.dart';
 import '../../models/service.dart';
 import '../../providers/data_providers.dart';
@@ -190,10 +189,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final text = Theme.of(context).textTheme;
     final colors = ManisColors.of(context);
     final total = sales.fold<double>(0, (t, s) => t + s.amountRm);
-    final byMethod = <PaymentMethod?, double>{};
-    for (final s in sales) {
-      byMethod[s.paymentMethod] = (byMethod[s.paymentMethod] ?? 0) + s.amountRm;
-    }
     final rows = totalsByServiceType(sales, services);
     final top = rows.isEmpty
         ? 0.0
@@ -227,18 +222,38 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             const SizedBox(height: ManisSpace.s3),
             const Divider(color: authPanelRule, height: 1),
             const SizedBox(height: ManisSpace.s3),
-            if (byMethod.isNotEmpty)
-              Text(
-                [
-                  for (final m in [...PaymentMethod.values, null])
-                    if (byMethod[m] case final v?)
-                      '${m?.label ?? 'Other'} ${formatRm(v)}',
-                ].join(' · '),
-                style: text.bodySmall?.copyWith(color: authPanelText),
-              ),
-            const SizedBox(height: 4),
+            // shortcut: no expenses table yet, so both stay "—" until one exists.
+            Row(
+              children: [
+                for (final label in ['Total expenses', 'Total net profit'])
+                  Expanded(
+                    child: MergeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label,
+                            style: text.labelLarge?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '—',
+                            semanticsLabel: 'Not tracked yet',
+                            style: text.bodySmall?.copyWith(
+                              color: authPanelText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: ManisSpace.s2),
             Text(
-              'Expenses & net profit: UI-only (expenses table not in Supabase)',
+              'Expenses and net profit are not tracked yet.',
               style: text.bodySmall?.copyWith(color: authPanelText),
             ),
           ],
@@ -251,24 +266,42 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Appointments',
-                style: text.titleSmall?.copyWith(fontSize: 17),
+              Semantics(
+                header: true,
+                child: Text(
+                  'Appointments',
+                  style: text.titleSmall?.copyWith(fontSize: 17),
+                ),
               ),
               const SizedBox(height: ManisSpace.s2),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: ManisSpace.s3,
-                runSpacing: ManisSpace.s1,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Completed appointments', style: text.bodySmall),
-                  Text(
-                    '${sales.length} completed',
-                    style: text.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  // shortcut: no month-wide appointment query yet, so the
+                  // cancelled count shows "—"; wire it once the repo has one.
+                  for (final (label, value) in [
+                    ('Completed appointments', '${sales.length}'),
+                    ('Cancelled appointments', '—'),
+                  ])
+                    Expanded(
+                      child: MergeSemantics(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(label, style: text.bodySmall),
+                            Text(
+                              value,
+                              semanticsLabel: value == '—'
+                                  ? 'Not tracked yet'
+                                  : null,
+                              style: text.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ],
@@ -285,7 +318,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               Semantics(
                 header: true,
                 child: Text(
-                  'By service type',
+                  'By services',
                   style: text.titleSmall?.copyWith(fontSize: 17),
                 ),
               ),
@@ -298,17 +331,21 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: ManisSpace.s3),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        // Stretch so the Wrap is full width and spaceBetween
+                        // pushes the amount to the right edge.
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
                             spacing: ManisSpace.s2,
                             runSpacing: 2,
                             children: [
-                              Text(r.name, style: text.bodyMedium),
                               Text(
-                                '${formatRm(r.amountRm)} · '
-                                '${(r.amountRm / total * 100).round()}%',
+                                '${r.name} · ${r.count}',
+                                style: text.bodyMedium,
+                              ),
+                              Text(
+                                formatRm(r.amountRm),
                                 style: text.labelLarge?.copyWith(
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -337,11 +374,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${r.count} ${r.count == 1 ? 'visit' : 'visits'}',
-                            style: text.bodySmall,
                           ),
                         ],
                       ),

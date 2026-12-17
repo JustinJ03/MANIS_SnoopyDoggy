@@ -60,22 +60,27 @@ void main() {
       expect(find.text('5 of 5 slots free'), findsOneWidget);
     });
 
-    testWidgets('tomorrow shows two Pending requests and three free slots', (
-      tester,
-    ) async {
-      await pumpApp(tester);
-      await _next(tester);
-      expect(inCard('Priya Raj', find.text('Pending')), findsOneWidget);
-      expect(inCard('Sarah Lim', find.text('Pending')), findsOneWidget);
-      expect(find.text('3 of 5 slots free'), findsOneWidget);
-    });
+    testWidgets(
+      'tomorrow: two Pending requests hold slots but are not listed',
+      (tester) async {
+        await pumpApp(tester);
+        await _next(tester);
+        expect(find.text('Priya Raj'), findsNothing);
+        expect(find.text('Sarah Lim'), findsNothing);
+        expect(find.text('No appointments'), findsOneWidget);
+        expect(find.text('3 of 5 slots free'), findsOneWidget);
+      },
+    );
 
     testWidgets('a customer without an allergy shows no allergy badge', (
       tester,
     ) async {
       await pumpApp(tester);
-      await _next(tester);
-      expect(inCard('Sarah Lim', find.textContaining('Allergy')), findsNothing);
+      await _previous(tester);
+      expect(
+        inCard('Tan Mei Ling', find.textContaining('Allergy')),
+        findsNothing,
+      );
       expect(inCard('Priya Raj', find.text('Shape: Oval')), findsOneWidget);
     });
 
