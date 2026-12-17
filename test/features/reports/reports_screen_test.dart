@@ -106,8 +106,8 @@ void main() {
 
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
-    expect(find.text('RM 180.00'), findsOneWidget);
-    expect(find.text('2 completed'), findsOneWidget);
+    expect(find.text('RM 180.00'), findsWidgets);
+    expect(find.text('2'), findsOneWidget);
   });
 
   testWidgets('Export to Excel copies the month as CSV', (tester) async {

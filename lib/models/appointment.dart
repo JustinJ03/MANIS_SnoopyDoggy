@@ -15,6 +15,8 @@ class Appointment {
     required this.depositStatus,
     this.bookingSource = 'WhatsApp',
     this.createdAt,
+    this.requestedStartAt,
+    this.requestedEndAt,
   });
 
   final String appointmentId, serviceId;
@@ -33,6 +35,10 @@ class Appointment {
   /// Not a column: derived from the status and any `deposit_proofs` row whose
   /// `booking_id` is this appointment.
   final DepositStatus depositStatus;
+
+  /// The new time a customer asked for ([AppointmentStatus.rescheduleRequested]),
+  /// UTC. Not a column yet: mock data only until backend #47.
+  final DateTime? requestedStartAt, requestedEndAt;
 
   /// On-device cache format (NFR-SUS-03), not the API's.
   Map<String, Object?> toJson() => {
@@ -64,10 +70,12 @@ class Appointment {
 
   /// The only way to change status, so BR-07 is enforced in one place.
   /// Confirming marks the deposit received unless [depositStatus] says otherwise.
+  /// Leaving a reschedule request drops the requested time.
   Appointment moveTo(AppointmentStatus next, {DepositStatus? depositStatus}) {
     if (!status.canMoveTo(next)) {
       throw StateError('Cannot change ${status.label} to ${next.label}.');
     }
+    final keepRequest = next == AppointmentStatus.rescheduleRequested;
     return Appointment(
       appointmentId: appointmentId,
       customerId: customerId,
@@ -82,6 +90,30 @@ class Appointment {
           (next == AppointmentStatus.confirmed
               ? DepositStatus.received
               : this.depositStatus),
+      requestedStartAt: keepRequest ? requestedStartAt : null,
+      requestedEndAt: keepRequest ? requestedEndAt : null,
+    );
+  }
+
+  /// Owner confirms a reschedule request: the booking moves to the requested
+  /// time and is Confirmed again. Throws [StateError] when there is no
+  /// pending reschedule request.
+  Appointment rescheduled() {
+    final (start, end) = (requestedStartAt, requestedEndAt);
+    if (status != AppointmentStatus.rescheduleRequested ||
+        start == null ||
+        end == null) {
+      throw StateError('No reschedule request to confirm.');
+    }
+    return Appointment(
+      appointmentId: appointmentId,
+      customerId: customerId,
+      serviceId: serviceId,
+      startAt: start,
+      endAt: end,
+      createdAt: createdAt,
+      status: AppointmentStatus.confirmed,
+      depositStatus: depositStatus,
     );
   }
 }

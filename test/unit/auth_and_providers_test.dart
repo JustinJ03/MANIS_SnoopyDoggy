@@ -76,10 +76,10 @@ void main() {
       expect(tan.appointment.status, AppointmentStatus.pending);
     });
 
-    test('pending bookings are the three requests, soonest first', () async {
+    test('pending bookings are the five requests, soonest first', () async {
       final c = _container();
       final list = await c.read(pendingBookingsProvider.future);
-      expect(list, hasLength(4));
+      expect(list, hasLength(5));
       final starts = list.map((b) => b.appointment.startAt).toList();
       expect(starts, orderedEquals([...starts]..sort()));
     });

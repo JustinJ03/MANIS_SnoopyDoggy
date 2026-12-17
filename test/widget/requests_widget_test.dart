@@ -6,7 +6,7 @@ import '../helpers.dart';
 
 void main() {
   group('UI-03 Appointment requests (FR-10)', () {
-    testWidgets('lists the three pending requests', (tester) async {
+    testWidgets('lists the new booking requests', (tester) async {
       await pumpApp(tester);
       await goTab(tester, 'Requests');
       expect(find.text('Tan Mei Ling'), findsOneWidget);
@@ -14,23 +14,21 @@ void main() {
       expect(find.text('Sarah Lim'), findsOneWidget);
     });
 
-    testWidgets('only Pending requests appear, not Confirmed bookings', (
-      tester,
-    ) async {
+    testWidgets('only requests appear, not Confirmed bookings', (tester) async {
       await pumpApp(tester);
       await goTab(tester, 'Requests');
+      // cus-1 Aina Sofea has a confirmed booking today and a cancellation
+      // request later: only the request card is listed.
       expect(
         find.descendant(
           of: find.byType(RequestsScreen),
-          matching: find.text('Nurul Izzah'),
+          matching: find.text('Aina Sofea'),
         ),
-        findsNothing,
+        findsOneWidget,
       );
     });
 
-    testWidgets('each request shows the service and an unpaid deposit', (
-      tester,
-    ) async {
+    testWidgets('each request shows its service', (tester) async {
       await pumpApp(tester);
       await goTab(tester, 'Requests');
       expect(
@@ -42,9 +40,6 @@ void main() {
         findsOneWidget,
       );
       expect(inCard('Sarah Lim', find.text('Gel Manicure')), findsOneWidget);
-      for (final name in ['Tan Mei Ling', 'Priya Raj', 'Sarah Lim']) {
-        expect(inCard(name, find.text('Deposit unpaid')), findsOneWidget);
-      }
     });
 
     testWidgets('each request shows its date and time in Malaysia time', (
@@ -53,36 +48,33 @@ void main() {
       await pumpApp(tester);
       await goTab(tester, 'Requests');
       expect(
-        inCard('Tan Mei Ling', find.text(formatDate(todayMyt()))),
-        findsOneWidget,
-      );
-      expect(
-        inCard('Tan Mei Ling', find.text('1:00 PM – 3:30 PM')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('every request has Confirm and Reject buttons', (tester) async {
-      await pumpApp(tester);
-      await goTab(tester, 'Requests');
-      expect(find.text('Confirm RM15 deposit'), findsNWidgets(3));
-      expect(find.text('Reject'), findsNWidgets(3));
-    });
-
-    testWidgets('Confirm asks first and names the customer', (tester) async {
-      await pumpApp(tester);
-      await goTab(tester, 'Requests');
-      await tester.tap(
-        inCard('Tan Mei Ling', find.text('Confirm RM15 deposit')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Confirm deposit?'), findsOneWidget);
-      expect(
-        find.textContaining(
-          'Mark the RM15 deposit from Tan Mei Ling as received',
+        inCard(
+          'Tan Mei Ling',
+          find.text('${formatDate(todayMyt())} · 1:00 PM – 3:30 PM'),
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('each new booking has Accept and Reject buttons', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      await goTab(tester, 'Requests');
+      expect(find.text('Accept'), findsNWidgets(3));
+      // 3 new bookings + 1 reschedule.
+      expect(find.text('Reject'), findsNWidgets(4));
+      expect(find.text('Confirm Cancellation'), findsOneWidget);
+      expect(find.text('Confirm Reschedule'), findsOneWidget);
+    });
+
+    testWidgets('Accept asks first and names the customer', (tester) async {
+      await pumpApp(tester);
+      await goTab(tester, 'Requests');
+      await tester.tap(inCard('Tan Mei Ling', find.text('Accept')));
+      await tester.pumpAndSettle();
+      expect(find.text('Accept booking?'), findsOneWidget);
+      expect(find.textContaining('Book Tan Mei Ling for'), findsOneWidget);
     });
 
     testWidgets('Reject asks first and says the slot will be freed', (
@@ -104,6 +96,18 @@ void main() {
       await tapAlert(tester, 'Reject');
       expect(find.text('Tan Mei Ling'), findsNothing);
       expect(find.text('Priya Raj'), findsOneWidget);
+    });
+
+    testWidgets('large text stacks the buttons', (tester) async {
+      await pumpApp(tester, textScale: 2);
+      await goTab(tester, 'Requests');
+      final accept = tester.getTopLeft(
+        inCard('Tan Mei Ling', find.text('Accept')),
+      );
+      final reject = tester.getTopLeft(
+        inCard('Tan Mei Ling', find.text('Reject')),
+      );
+      expect(reject.dy, greaterThan(accept.dy));
     });
   });
 }

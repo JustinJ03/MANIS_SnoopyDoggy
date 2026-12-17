@@ -815,13 +815,11 @@ class CustomerReceiptScreen extends ConsumerWidget {
     final matchedSale = monthSales.value
         ?.where((s) => s.appointmentId == booking.appointment.appointmentId)
         .firstOrNull;
-    final depositReceived =
-        booking.appointment.depositStatus == DepositStatus.received;
     final totalPaid =
         matchedSale?.amountRm ??
         (booking.appointment.status == AppointmentStatus.completed
             ? booking.service.priceRm
-            : (depositReceived ? 15.0 : 0.0));
+            : 0.0);
     final paymentText = matchedSale?.paymentMethod != null
         ? 'Paid via ${matchedSale!.paymentMethod!.label}'
         : 'Booking status: ${booking.appointment.status.label}';
@@ -860,7 +858,7 @@ class CustomerReceiptScreen extends ConsumerWidget {
             ),
             const SizedBox(height: ManisSpace.s1),
             Text(
-              '${booking.appointment.status.label} · '
+              '${booking.appointment.status.label} on '
               '${formatDate(startMyt)}, ${formatTime(startMyt)}',
               textAlign: TextAlign.center,
               style: text.bodySmall?.copyWith(fontSize: 13),
@@ -906,10 +904,6 @@ class CustomerReceiptScreen extends ConsumerWidget {
                     detailRow(
                       booking.service.name,
                       formatRm(booking.service.priceRm),
-                    ),
-                    detailRow(
-                      'Deposit',
-                      depositReceived ? 'RM 15.00' : 'RM 0.00',
                     ),
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: ManisSpace.s2),
@@ -1014,10 +1008,18 @@ class CustomerReceiptScreen extends ConsumerWidget {
             FilledButton(
               onPressed: () => showSnack(
                 ScaffoldMessenger.of(context),
-                'UI-only preview: PDF receipt export is not connected to a '
-                'backend service.',
+                "Receipt download isn't available yet.",
               ),
-              child: const Text('Download Receipt PDF'),
+              child: const Text('Download Receipt'),
+            ),
+            const SizedBox(height: ManisSpace.s3),
+            OutlinedButton(
+              onPressed: () => showSnack(
+                ScaffoldMessenger.of(context),
+                "Receipt sharing isn't available yet.",
+              ),
+              style: OutlinedButton.styleFrom(foregroundColor: c.action),
+              child: const Text('Share Receipt'),
             ),
           ],
         ),

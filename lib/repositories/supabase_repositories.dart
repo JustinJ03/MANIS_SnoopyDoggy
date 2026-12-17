@@ -191,6 +191,12 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
     return _fromJson(savedRow, updated.depositStatus);
   }
 
+  // shortcut: Supabase has no requested-time column yet, so no reschedule
+  // request can reach this; implement with backend #47.
+  @override
+  Future<Appointment> approveReschedule(String appointmentId) =>
+      throw StateError('Reschedule requests need backend #47.');
+
   /// `appointments` has no deposit column: read each booking's latest
   /// `deposit_proofs` row (`booking_id` → `appointment_id`).
   Future<List<Appointment>> _withDeposits(
@@ -227,7 +233,8 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
         // Confirming a request means the RM15 deposit was received.
         AppointmentStatus.confirmed ||
         AppointmentStatus.completed ||
-        AppointmentStatus.cancellationRequested => DepositStatus.received,
+        AppointmentStatus.cancellationRequested ||
+        AppointmentStatus.rescheduleRequested => DepositStatus.received,
         _ => DepositStatus.fromProofStatus(proof),
       };
 

@@ -58,7 +58,7 @@ void main() {
     test('pending returns only Pending requests', () async {
       final repo = MockAppointmentRepository();
       final pending = await repo.pending();
-      expect(pending, hasLength(4));
+      expect(pending, hasLength(5));
       expect(
         pending.every((a) => a.status == AppointmentStatus.pending),
         isFalse,
@@ -80,7 +80,15 @@ void main() {
       );
       expect(updated.status, AppointmentStatus.confirmed);
       expect(updated.depositStatus, DepositStatus.received);
-      expect(await repo.pending(), hasLength(3));
+      expect(await repo.pending(), hasLength(4));
+    });
+
+    test('confirming a reschedule moves the booking', () async {
+      final repo = MockAppointmentRepository();
+      final moved = await repo.approveReschedule('apt-9');
+      expect(moved.status, AppointmentStatus.confirmed);
+      expect(moved.requestedStartAt, isNull);
+      expect(repo.approveReschedule('apt-1'), throwsStateError);
     });
 
     test('rejecting a request cancels it and frees the slot', () async {

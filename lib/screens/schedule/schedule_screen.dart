@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/manis_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/appointment.dart';
-import '../../models/enums.dart';
 import '../../providers/data_providers.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -216,7 +215,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                   const SizedBox(height: ManisSpace.s1),
                   Text(
                     isCalendar
-                        ? 'Bookings, pending requests, and free slots.'
+                        ? 'Upcoming bookings and free slots.'
                         : formatWeekRange(monday),
                     style: text.bodySmall?.copyWith(fontSize: 13),
                   ),
@@ -259,13 +258,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                     for (final b in list)
                       if (mytDayOf(b.appointment.startAt) == day) b.appointment,
                   ];
-                  final confirmedOrPast = [
+                  // Requests (new/cancel/reschedule) live on the Requests
+                  // tab; they still hold a slot, so the free count uses `list`.
+                  final bookings = [
                     for (final b in list)
                       if (!b.appointment.status.needsOwner) b,
-                  ];
-                  final pendingList = [
-                    for (final b in list)
-                      if (b.appointment.status.needsOwner) b,
                   ];
                   final uiSlots = ref.watch(uiOnlySlotsProvider);
                   final visibleSlots = computeVisibleSlots(
@@ -277,7 +274,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (list.isEmpty) ...[
+                      if (bookings.isEmpty) ...[
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -306,28 +303,14 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                         ),
                         const SizedBox(height: ManisSpace.s4),
                       ] else ...[
-                        if (confirmedOrPast.isNotEmpty) ...[
-                          Text(
-                            'Bookings',
-                            style: text.titleSmall?.copyWith(fontSize: 17),
-                          ),
-                          const SizedBox(height: ManisSpace.s2),
-                          for (final b in confirmedOrPast) ...[
-                            _AppointmentCard(b),
-                            const SizedBox(height: ManisSpace.s3),
-                          ],
-                        ],
-                        if (pendingList.isNotEmpty) ...[
-                          const SizedBox(height: ManisSpace.s1),
-                          Text(
-                            'Pending',
-                            style: text.titleSmall?.copyWith(fontSize: 17),
-                          ),
-                          const SizedBox(height: ManisSpace.s2),
-                          for (final b in pendingList) ...[
-                            _AppointmentCard(b),
-                            const SizedBox(height: ManisSpace.s3),
-                          ],
+                        Text(
+                          'Confirmed',
+                          style: text.titleSmall?.copyWith(fontSize: 17),
+                        ),
+                        const SizedBox(height: ManisSpace.s2),
+                        for (final b in bookings) ...[
+                          _AppointmentCard(b),
+                          const SizedBox(height: ManisSpace.s3),
                         ],
                       ],
                       Wrap(
@@ -378,9 +361,9 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                               builder: (_) => SlotFormScreen(initialDay: day),
                             ),
                           ),
-                          child: const Text('+ Add slot'),
                         ),
-                      ],
+                        child: const Text('+ Add slot'),
+                      ),
                     ],
                   );
                 },
@@ -780,12 +763,6 @@ class _AppointmentCard extends StatelessWidget {
                         runSpacing: 6,
                         children: [
                           StatusLabel.appointment(a.status),
-                          if (a.status == AppointmentStatus.pending)
-                            StatusLabel(
-                              a.depositStatus == DepositStatus.unpaid
-                                  ? 'Slot not held'
-                                  : 'Slot held for 24 hours',
-                            ),
                           if (allergy != null)
                             StatusLabel(
                               'Allergy: $allergy',

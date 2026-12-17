@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/manis_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../models/appointment.dart';
 import '../../models/enums.dart';
 import '../../providers/data_providers.dart';
 import '../../repositories/supabase_repositories.dart';
@@ -30,9 +31,13 @@ class _RequestNotice {
 String? _present(String? s) =>
     (s == null || s.trim().isEmpty) ? null : s.trim();
 
-/// UI-03 Appointment requests (FR-10, BR-05–BR-07), redesigned to match Figma
-/// frames `155:9`, `269:2344`, `155:205`, `269:2453`, `269:2581`
-/// (excluding `273:429` double-confirm-booking per handoff).
+String _slot(DateTime start, DateTime end) =>
+    '${formatDate(toMyt(start))} · ${formatTimeRange(start, end)}';
+
+/// UI-03 Appointment requests (FR-10, BR-05–BR-07), laid out after Figma
+/// frames `155:9` (list), `155:205` (accepted), `269:2581` (rejected) and
+/// `367:422` (reschedule). One inbox for new bookings, cancellations and
+/// reschedules, each card tagged with its request type.
 class RequestsScreen extends ConsumerStatefulWidget {
   const RequestsScreen({super.key});
 
@@ -58,10 +63,10 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
       body: AsyncView(
         value: ref.watch(pendingBookingsProvider),
         onRetry: () => ref.invalidate(pendingBookingsProvider),
-        builder: (pending) {
+        builder: (requests) {
           final countLabel =
-              '${pending.length} '
-              '${pending.length == 1 ? 'booking' : 'bookings'} pending';
+              '${requests.length} new '
+              '${requests.length == 1 ? 'booking' : 'bookings'}';
 
           return Readable(
             builder: (_, insets) => PullToRefresh(
@@ -75,7 +80,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
                   Text(countLabel, style: text.displayMedium),
                   const SizedBox(height: ManisSpace.s1),
                   Text(
-                    'Review requests and verify deposits manually.',
+                    'Review requests.',
                     style: text.bodySmall?.copyWith(fontSize: 13),
                   ),
                   if (_notice case final n?
@@ -84,13 +89,32 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
                     _ConfirmedNoticeBanner(notice: n),
                   ],
                   const SizedBox(height: ManisSpace.s3),
-                  if (pending.isEmpty)
+                  if (requests.isEmpty)
                     const EmptyState(
                       'No new requests',
                       hint: 'Pull down to check for new requests.',
                     )
-                  else
-                    ..._sections(context, pending, _setNotice),
+                  else ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: ManisSpace.s2),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          'New Booking',
+                          style: text.titleSmall?.copyWith(fontSize: 17),
+                        ),
+                      ),
+                    ),
+                    for (final b in requests)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: ManisSpace.s3),
+                        child: _RequestCard(
+                          b,
+                          key: ValueKey(b.appointment.appointmentId),
+                          onNotice: _setNotice,
+                        ),
+                      ),
+                  ],
                   const SizedBox(height: ManisSpace.s2),
                   Semantics(
                     button: true,
@@ -205,45 +229,21 @@ class _RejectedNoticeBanner extends StatelessWidget {
   }
 }
 
-/// Cancellation requests first: they free (or keep) a slot that is already
-/// booked, so they are the more time-sensitive decision.
-List<Widget> _sections(
-  BuildContext context,
-  List<Booking> requests,
-  ValueChanged<_RequestNotice> onNotice,
-) {
-  final cancellations = [
-    for (final b in requests)
-      if (b.appointment.status == AppointmentStatus.cancellationRequested) b,
-  ];
-  final bookings = [
-    for (final b in requests)
-      if (b.appointment.status != AppointmentStatus.cancellationRequested) b,
-  ];
-  final style = Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 17);
+/// What the owner is asked to approve; drives the pill, buttons and dialogs.
+enum _Kind {
+  booking('New Booking', Tone.warning),
+  cancellation('Cancellation', Tone.danger),
+  reschedule('Reschedule', Tone.warning);
 
-  Iterable<Widget> section(String title, List<Booking> items) sync* {
-    if (items.isEmpty) return;
-    yield Padding(
-      padding: const EdgeInsets.only(top: ManisSpace.s1, bottom: ManisSpace.s2),
-      child: Semantics(header: true, child: Text(title, style: style)),
-    );
-    for (final b in items) {
-      yield Padding(
-        padding: const EdgeInsets.only(bottom: ManisSpace.s3),
-        child: _RequestCard(
-          b,
-          key: ValueKey(b.appointment.appointmentId),
-          onNotice: onNotice,
-        ),
-      );
-    }
-  }
+  const _Kind(this.label, this.tone);
+  final String label;
+  final Tone tone;
 
-  return [
-    ...section('Cancellation requests', cancellations),
-    ...section('Booking requests', bookings),
-  ];
+  static _Kind of(AppointmentStatus s) => switch (s) {
+    AppointmentStatus.cancellationRequested => cancellation,
+    AppointmentStatus.rescheduleRequested => reschedule,
+    _ => booking,
+  };
 }
 
 class _RequestCard extends ConsumerStatefulWidget {
@@ -258,85 +258,107 @@ class _RequestCard extends ConsumerStatefulWidget {
 class _RequestCardState extends ConsumerState<_RequestCard> {
   var _saving = false;
 
-  bool get _isCancellation =>
-      widget.booking.appointment.status ==
-      AppointmentStatus.cancellationRequested;
+  _Kind get _kind => _Kind.of(widget.booking.appointment.status);
 
   Future<void> _decide({required bool accept}) async {
     final b = widget.booking;
     final a = b.appointment;
-    final dateStr = formatDate(toMyt(a.startAt));
-    final timeStr = formatTimeRange(a.startAt, a.endAt);
-    final slot = '$dateStr, $timeStr';
+    final repo = ref.read(appointmentRepositoryProvider);
+    Future<Appointment> moveTo(AppointmentStatus s) =>
+        repo.changeStatus(a.appointmentId, s);
+    final slot = _slot(a.startAt, a.endAt);
+    final newSlot = switch ((a.requestedStartAt, a.requestedEndAt)) {
+      (final s?, final e?) => _slot(s, e),
+      _ => 'the requested time',
+    };
     final name = b.customer.name;
-    final (title, message, label, next, done, notice) = _isCancellation
-        ? accept
-              ? (
-                  'Approve cancellation?',
-                  "Cancel $name's booking for $slot. The slot will be freed.",
-                  'Approve',
-                  AppointmentStatus.cancelled,
-                  "Cancelled $name's booking. Slot freed.",
-                  _RequestNotice(
-                    kind: _NoticeKind.rejected,
-                    title: 'Cancellation approved',
-                    subtitle: '$name’s booking was cancelled.',
-                  ),
-                )
-              : (
-                  'Keep booking?',
-                  "Decline $name's cancellation. The booking for $slot stays confirmed.",
-                  'Keep',
-                  AppointmentStatus.confirmed,
-                  "Kept $name's booking. Still confirmed.",
-                  _RequestNotice(
-                    kind: _NoticeKind.confirmed,
-                    title: '$name’s booking is confirmed',
-                    subtitle: '${b.service.name} · $dateStr · $timeStr',
-                  ),
-                )
-        : accept
-        ? (
-            'Confirm deposit?',
-            'Mark the RM15 deposit from $name as received and book $slot.',
-            'Confirm',
-            AppointmentStatus.confirmed,
-            'Confirmed $name. Deposit received.',
-            _RequestNotice(
-              kind: _NoticeKind.confirmed,
-              title: '$name’s booking is confirmed',
-              subtitle: '${b.service.name} · $dateStr · $timeStr',
-            ),
-          )
-        : (
-            'Reject request?',
-            "Cancel $name's request for $slot. The slot will be freed.",
-            'Reject',
-            AppointmentStatus.cancelled,
-            "Rejected $name's request. Slot freed.",
-            _RequestNotice(
-              kind: _NoticeKind.rejected,
-              title: 'Request rejected',
-              subtitle: '$name’s request was cancelled.',
-            ),
-          );
+    final (title, message, label, destructive, run, done, notice) = switch ((
+      _kind,
+      accept,
+    )) {
+      (_Kind.booking, true) => (
+        'Accept booking?',
+        "Book $name for $slot.",
+        'Accept',
+        false,
+        () => moveTo(AppointmentStatus.confirmed),
+        "Accepted $name's booking.",
+        _RequestNotice(
+          kind: _NoticeKind.confirmed,
+          title: '$name’s booking is confirmed',
+          subtitle: '${b.service.name} · $slot',
+        ),
+      ),
+      (_Kind.booking, false) => (
+        'Reject request?',
+        "Cancel $name's request for $slot. The slot will be freed.",
+        'Reject',
+        true,
+        () => moveTo(AppointmentStatus.cancelled),
+        "Rejected $name's request. Slot freed.",
+        _RequestNotice(
+          kind: _NoticeKind.rejected,
+          title: 'Request rejected',
+          subtitle: '$name’s request was cancelled.',
+        ),
+      ),
+      (_Kind.cancellation, _) => (
+        'Confirm cancellation?',
+        "Cancel $name's booking for $slot. The slot will be freed.",
+        'Confirm',
+        true,
+        () => moveTo(AppointmentStatus.cancelled),
+        "Cancelled $name's booking. Slot freed.",
+        _RequestNotice(
+          kind: _NoticeKind.rejected,
+          title: 'Cancellation confirmed',
+          subtitle: '$name’s booking was cancelled.',
+        ),
+      ),
+      (_Kind.reschedule, true) => (
+        'Confirm reschedule?',
+        "Move $name's booking from $slot to $newSlot.",
+        'Confirm',
+        false,
+        () => repo.approveReschedule(a.appointmentId),
+        "Rescheduled $name's booking.",
+        _RequestNotice(
+          kind: _NoticeKind.confirmed,
+          title: '$name’s booking is rescheduled',
+          subtitle: '${b.service.name} · $newSlot',
+        ),
+      ),
+      (_Kind.reschedule, false) => (
+        'Reject reschedule?',
+        "$name's booking stays at $slot.",
+        'Reject',
+        false,
+        () => moveTo(AppointmentStatus.confirmed),
+        "Rejected $name's reschedule. Booking unchanged.",
+        _RequestNotice(
+          kind: _NoticeKind.rejected,
+          title: 'Reschedule rejected',
+          subtitle: '$name’s booking stays at $slot.',
+        ),
+      ),
+    };
 
     final ok = await confirmAction(
       context,
       title: title,
       message: message,
       confirmLabel: label,
-      destructive: next == AppointmentStatus.cancelled,
+      destructive: destructive,
     );
     if (!ok || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _saving = true);
     try {
-      await ref
-          .read(appointmentRepositoryProvider)
-          .changeStatus(a.appointmentId, next);
+      final updated = await run();
       widget.onNotice(notice);
       invalidateBookings(ref, a);
+      // A reschedule also lands on a new day.
+      invalidateBookings(ref, updated);
       showSnack(messenger, done);
     } on StateError {
       invalidateBookings(ref, a);
@@ -366,16 +388,31 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
     final enabled = !_saving && ref.watch(onlineProvider);
     final allergy = _present(b.customer.profile.allergyAlert);
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final kind = _kind;
 
     final rejectButton = OutlinedButton(
       onPressed: enabled ? () => _decide(accept: false) : null,
       style: OutlinedButton.styleFrom(foregroundColor: c.action),
-      child: Text(_isCancellation ? 'Keep booking' : 'Reject'),
+      child: const Text('Reject'),
     );
     final acceptButton = FilledButton(
       onPressed: enabled ? () => _decide(accept: true) : null,
-      child: Text(
-        _isCancellation ? 'Approve cancellation' : 'Confirm RM15 deposit',
+      child: Text(switch (kind) {
+        _Kind.booking => 'Accept',
+        _Kind.cancellation => 'Confirm Cancellation',
+        _Kind.reschedule => 'Confirm Reschedule',
+      }),
+    );
+
+    Widget box(Color bg, List<Widget> children) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
       ),
     );
 
@@ -385,6 +422,11 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Text(
+              _slot(a.startAt, a.endAt),
+              style: text.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -395,86 +437,58 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
                   b.customer.name,
                   style: text.titleSmall?.copyWith(fontSize: 17),
                 ),
-                StatusLabel.appointment(a.status),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  b.service.name,
-                  style: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                Text(' · ', style: text.labelLarge),
-                Text(
-                  formatDate(toMyt(a.startAt)),
-                  style: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
-                ),
+                StatusLabel(kind.label, tone: kind.tone),
               ],
             ),
             const SizedBox(height: 2),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
+            Text(b.service.name, style: text.bodySmall),
+            if (kind == _Kind.reschedule &&
+                a.requestedStartAt != null &&
+                a.requestedEndAt != null) ...[
+              const SizedBox(height: 8),
+              box(c.warningSoft, [
                 Text(
-                  formatTimeRange(a.startAt, a.endAt),
-                  style: text.bodySmall,
-                ),
-                Text(' · WhatsApp request', style: text.bodySmall),
-              ],
-            ),
-            if (!_isCancellation) ...[
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  StatusLabel.deposit(a.depositStatus),
-                  StatusLabel(
-                    a.depositStatus == DepositStatus.unpaid
-                        ? 'Slot not held'
-                        : 'Slot held for 24 hours',
+                  'Requested Schedule:',
+                  style: text.labelMedium?.copyWith(
+                    color: c.warning,
+                    fontWeight: FontWeight.w600,
                   ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(switch (a.depositStatus) {
-                DepositStatus.proofUploaded => 'Deposit proof uploaded · Verify in Touch ’n Go before confirming.',
-                DepositStatus.received => 'RM15 deposit received.',
-                DepositStatus.unpaid =>
-                  'RM15 unpaid · Verify in Touch ’n Go before confirming.',
-              }, style: text.bodySmall),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  formatDate(toMyt(a.requestedStartAt!)),
+                  style: text.bodySmall?.copyWith(color: c.ink),
+                ),
+                Text(
+                  formatTimeRange(a.requestedStartAt!, a.requestedEndAt!),
+                  style: text.labelLarge?.copyWith(
+                    color: c.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ]),
             ],
             const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              decoration: BoxDecoration(
-                color: c.dangerSoft,
-                borderRadius: BorderRadius.circular(15),
+            box(c.dangerSoft, [
+              Text(
+                'Allergy alert',
+                style: text.labelMedium?.copyWith(
+                  color: c.danger,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Allergy alert',
-                    style: text.labelMedium?.copyWith(
-                      color: c.danger,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    allergy != null
-                        ? '$allergy sensitivity recorded.'
-                        : 'Allergy information not provided.',
-                    style: text.bodySmall?.copyWith(color: c.ink),
-                  ),
-                ],
+              const SizedBox(height: 2),
+              Text(
+                allergy != null
+                    ? '$allergy sensitivity recorded.'
+                    : 'Allergy information not provided.',
+                style: text.bodySmall?.copyWith(color: c.ink),
               ),
-            ),
+            ]),
             const SizedBox(height: 10),
-            if (largeText)
+            if (kind == _Kind.cancellation)
+              acceptButton
+            else if (largeText)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

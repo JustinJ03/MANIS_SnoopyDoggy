@@ -71,13 +71,27 @@ void main() {
       expect(find.text('BOOKING DETAILS'), findsOneWidget);
       expect(find.text('PAYMENT SUMMARY'), findsOneWidget);
       expect(find.text('Total Paid'), findsOneWidget);
+      expect(find.text('Deposit'), findsNothing);
+      // No stored product or photo data for past bookings yet.
+      expect(find.text('PRODUCT USED'), findsNothing);
+      expect(find.text('Nail-art picture'), findsNothing);
 
-      final pdfBtn = find.text('Download Receipt PDF');
-      await tester.ensureVisible(pdfBtn);
+      final downloadBtn = find.text('Download Receipt');
+      await tester.ensureVisible(downloadBtn);
       await tester.pumpAndSettle();
-      await tester.tap(pdfBtn);
+      await tester.tap(downloadBtn);
       await tester.pumpAndSettle();
-      expect(find.textContaining('UI-only'), findsWidgets);
+      expect(
+        find.text("Receipt download isn't available yet."),
+        findsOneWidget,
+      );
+
+      final shareBtn = find.text('Share Receipt');
+      await tester.ensureVisible(shareBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(shareBtn);
+      await tester.pumpAndSettle();
+      expect(find.text("Receipt sharing isn't available yet."), findsOneWidget);
     },
   );
 

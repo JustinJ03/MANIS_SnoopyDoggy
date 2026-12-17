@@ -141,6 +141,7 @@ void main() {
         'Completed',
         'Cancelled',
         'Cancellation Requested',
+        'Reschedule Requested',
       ]);
     });
 
@@ -163,7 +164,7 @@ void main() {
           ...DepositStatus.values.map((s) => s.label),
           ...StockLevel.values.map((s) => s.label),
         };
-        expect(labels.length, 11);
+        expect(labels.length, 12);
       },
     );
   });
