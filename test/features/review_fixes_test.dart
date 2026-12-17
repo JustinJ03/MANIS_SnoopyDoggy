@@ -177,8 +177,9 @@ void main() {
       final channel = MethodChannel('plugins.flutter.io/image_picker');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-            if (call.method == 'pickImage')
+            if (call.method == 'pickImage') {
               return 'test/fixtures/fake_photo.png';
+            }
             return null;
           });
       addTearDown(() {
