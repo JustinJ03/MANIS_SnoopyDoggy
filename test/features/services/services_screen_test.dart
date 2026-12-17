@@ -35,7 +35,7 @@ void main() {
 
     await tester.enterText(field('Duration (minutes)'), '200');
     await save(tester);
-    expect(find.text('Duration must be 120–180 minutes.'), findsOneWidget);
+    expect(find.text('Duration must be 45–180 minutes.'), findsOneWidget);
   });
 
   testWidgets('prices that parse but are not money are rejected', (
@@ -127,13 +127,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Type'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Nail art'));
+    await tester.tap(find.text('Pedicure'));
     await tester.pumpAndSettle();
     await save(tester);
-    // Gel Manicure now sits under the "Nail art" group.
+    // Gel Manicure now sits under the "Pedicure" group.
     expect(
       tester.getTopLeft(find.text('Gel Manicure')).dy,
-      greaterThan(tester.getTopLeft(find.text('Nail art')).dy),
+      greaterThan(tester.getTopLeft(find.text('Pedicure')).dy),
     );
   });
 
@@ -155,7 +155,7 @@ void main() {
       const Service(
         serviceId: '',
         name: 'Cat Eye Gel',
-        serviceType: 'Nail art',
+        serviceType: 'Manicure',
         priceRm: 85,
         durationMax: 150,
       ),

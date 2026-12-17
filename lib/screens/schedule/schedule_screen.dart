@@ -365,6 +365,16 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                         FilledButton(
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ManualBookingScreen(initialDay: day),
+                            ),
+                          ),
+                          child: const Text('+ Manual booking'),
+                        ),
+                        const SizedBox(height: ManisSpace.s2),
+                        FilledButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
                               builder: (_) => SlotFormScreen(initialDay: day),
                             ),
                           ),

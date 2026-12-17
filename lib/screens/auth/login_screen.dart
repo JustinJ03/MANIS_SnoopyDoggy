@@ -84,17 +84,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(),
+      // Figma: background: #FFF9FA;
+      backgroundColor: const Color(0xFFFFF9FA),
+      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 18),
+            // Figma: padding: 0px (inner horizontal padding keeps cards breathable)
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              // Figma: width: 390px; min-height: 844px;
+              constraints: const BoxConstraints(maxWidth: 390, minHeight: 844),
               child: AutofillGroup(
                 child: Form(
                   key: _form,
                   child: Column(
+                    // Figma: display: flex; flex-direction: column; align-items: flex-start;
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const AuthBrandPanel(),
@@ -187,7 +192,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ],
                       ),
                       const SizedBox(height: 20),
-                      const CustomerBookingNote(),
                     ],
                   ),
                 ),

@@ -12,42 +12,6 @@ const authPill = Color(0xFFEFD5E2);
 const authPillText = Color(0xFF59243D);
 const authNote = Color(0xFFF3E6EE);
 
-/// "Booking as a customer?" note shown on every auth screen.
-class CustomerBookingNote extends StatelessWidget {
-  const CustomerBookingNote({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ManisColors.of(context);
-    final text = Theme.of(context).textTheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(ManisSpace.s3),
-      decoration: BoxDecoration(
-        color: c.blushSoft,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Booking as a customer?',
-            style: text.labelMedium?.copyWith(
-              color: c.action,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            'Message by.cashlyn on WhatsApp to book. No MANIS account is needed.',
-            style: text.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Dark rose panel with the MANIS signature and tagline (UI-01 / UI-01 Create).
 class AuthBrandPanel extends StatelessWidget {
   const AuthBrandPanel({super.key});

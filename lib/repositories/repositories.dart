@@ -59,6 +59,15 @@ abstract interface class AppointmentRepository {
     String appointmentId,
     AppointmentStatus next,
   );
+
+  /// Creates a manual owner booking tagged with `booking_source = 'Manual Booking'`,
+  /// enforcing BR-01 (daily cap) and BR-03 (no overlapping active bookings).
+  Future<Appointment> createManualBooking({
+    required String customerId,
+    required String serviceId,
+    required DateTime startAt,
+    required DateTime endAt,
+  });
 }
 
 abstract interface class CustomerRepository {
@@ -82,11 +91,18 @@ abstract interface class CustomerRepository {
   /// `public.appointments` (`customer_id = null`), and deletes the
   /// `public.customers` row.
   Future<void> delete(String customerId);
+
+  /// Finds an existing customer by WhatsApp phone or creates one.
+  Future<Customer> findOrCreate({
+    required String name,
+    required String whatsappPhone,
+  });
 }
 
 abstract interface class SalesRepository {
   /// Sales paid in one Malaysia-time month (UI-08). [mytMonth] is the 1st.
   Future<List<Sale>> forMonth(DateTime mytMonth);
+  Future<List<Sale>> forCustomer(String customerId);
 
   /// Records the payment for a completed appointment (FR-12). The returned
   /// sale carries the id the database gave it.

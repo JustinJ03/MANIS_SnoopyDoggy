@@ -18,6 +18,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/services.dart';
 
 import '../helpers.dart';
 
@@ -26,6 +27,9 @@ class _FailingSalesRepository implements SalesRepository {
   Future<List<Sale>> forMonth(DateTime mytMonth) async {
     throw Exception('Offline');
   }
+
+  @override
+  Future<List<Sale>> forCustomer(String customerId) async => const [];
 
   @override
   Future<Sale> record(Sale sale) {
@@ -169,6 +173,19 @@ void main() {
   testWidgets(
     'Finding 4: SaleRecordedView with proof photo renders without overflow at 360 dp, 2x text',
     (tester) async {
+      // Mock ImagePicker so tapping '+ Add photo' returns a path and sets hasImage = true.
+      final channel = MethodChannel('plugins.flutter.io/image_picker');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'pickImage')
+              return 'test/fixtures/fake_photo.png';
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
       await pumpApp(tester, size: const Size(360, 740), textScale: 2);
 
       GoRouter.of(tester.element(find.byType(Scaffold).first))
@@ -208,12 +225,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Sale Recorded'), findsOneWidget);
-      final receiptScroll = find.byType(Scrollable).first;
       final pictureTitle = find.text('Nail-art picture');
       await tester.scrollUntilVisible(
         pictureTitle,
         250,
-        scrollable: receiptScroll,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .last,
       );
       await tester.pumpAndSettle();
       expect(pictureTitle, findsOneWidget);

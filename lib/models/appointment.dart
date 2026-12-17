@@ -13,6 +13,7 @@ class Appointment {
     required this.endAt,
     required this.status,
     required this.depositStatus,
+    this.bookingSource = 'WhatsApp',
     this.createdAt,
   });
 
@@ -25,6 +26,9 @@ class Appointment {
   final DateTime startAt, endAt;
   final DateTime? createdAt;
   final AppointmentStatus status;
+
+  /// Origin of the booking (`WhatsApp` or `Manual Booking`).
+  final String bookingSource;
 
   /// Not a column: derived from the status and any `deposit_proofs` row whose
   /// `booking_id` is this appointment.
@@ -40,6 +44,7 @@ class Appointment {
     'created_at': createdAt?.toIso8601String(),
     'status': status.name,
     'deposit_status': depositStatus.name,
+    'booking_source': bookingSource,
   };
 
   factory Appointment.fromJson(Map<String, dynamic> j) => Appointment(
@@ -54,6 +59,7 @@ class Appointment {
     },
     status: AppointmentStatus.values.byName(j['status'] as String),
     depositStatus: DepositStatus.values.byName(j['deposit_status'] as String),
+    bookingSource: (j['booking_source'] as String?) ?? 'WhatsApp',
   );
 
   /// The only way to change status, so BR-07 is enforced in one place.
@@ -70,6 +76,7 @@ class Appointment {
       endAt: endAt,
       createdAt: createdAt,
       status: next,
+      bookingSource: bookingSource,
       depositStatus:
           depositStatus ??
           (next == AppointmentStatus.confirmed

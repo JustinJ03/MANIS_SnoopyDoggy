@@ -14,6 +14,13 @@ Future<void> openInventory(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> openEditMenu(WidgetTester tester, String itemName) async {
+  await tester.tap(find.byTooltip('More actions for $itemName'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Edit item'));
+  await tester.pumpAndSettle();
+}
+
 Finder fieldByHintOrText(String text) =>
     find.widgetWithText(TextFormField, text);
 
@@ -25,7 +32,8 @@ void main() {
       expect(find.text('SALON SUPPLIES'), findsOneWidget);
       expect(find.text('Stock levels'), findsOneWidget);
       expect(find.text('All items (6)'), findsOneWidget);
-      expect(find.text('Low stock (2)'), findsOneWidget);
+      expect(find.text('Low stock (1)'), findsOneWidget);
+      expect(find.text('Out of stock (1)'), findsOneWidget);
 
       // Search filters items by name.
       await tester.enterText(
@@ -63,8 +71,7 @@ void main() {
       isNull,
     );
 
-    await tester.tap(find.byTooltip('Edit $base'));
-    await tester.pumpAndSettle();
+    await openEditMenu(tester, base);
     expect(find.text('Update stock'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('inventory_quantity_field')),
@@ -79,8 +86,7 @@ void main() {
     tester,
   ) async {
     await openInventory(tester);
-    await tester.tap(find.byTooltip('Edit $base'));
-    await tester.pumpAndSettle();
+    await openEditMenu(tester, base);
     expect(find.text('INVENTORY / EDIT ITEM'), findsOneWidget);
     expect(find.text('Current stock'), findsOneWidget);
 
@@ -116,8 +122,7 @@ void main() {
 
   testWidgets('editing rejects a blank name or unit', (tester) async {
     await openInventory(tester);
-    await tester.tap(find.byTooltip('Edit $base'));
-    await tester.pumpAndSettle();
+    await openEditMenu(tester, base);
     await tester.enterText(
       find.byKey(const ValueKey('inventory_name_field')),
       ' ',
@@ -134,14 +139,21 @@ void main() {
     expect(find.text('Required.'), findsNWidgets(2));
   });
 
-  testWidgets('Low stock filter shows only low and out-of-stock items', (
+  testWidgets('Low stock and Out of stock filters show matching items', (
     tester,
   ) async {
     await openInventory(tester);
-    await tester.tap(find.text('Low stock (2)'));
+
+    await tester.tap(find.text('Low stock (1)'));
     await tester.pumpAndSettle();
     expect(find.text(base), findsOneWidget);
+    expect(find.text(remover), findsNothing);
+    expect(find.text('Top coat'), findsNothing);
+
+    await tester.tap(find.text('Out of stock (1)'));
+    await tester.pumpAndSettle();
     expect(find.text(remover), findsOneWidget);
+    expect(find.text(base), findsNothing);
     expect(find.text('Top coat'), findsNothing);
   });
 

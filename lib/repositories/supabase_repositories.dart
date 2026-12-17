@@ -43,7 +43,7 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
   static const _table = 'appointments';
   static const _columns =
       'appointment_id, customer_id, service_id, start_at, end_at, status, '
-      'created_at';
+      'booking_source,created_at';
 
   @override
   Future<List<Appointment>> forDay(DateTime mytDay) async {
@@ -97,6 +97,44 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
     if (row == null) throw StateError('Appointment not found.');
     final [found] = await _withDeposits([row]);
     return found;
+  }
+
+  @override
+  Future<Appointment> createManualBooking({
+    required String customerId,
+    required String serviceId,
+    required DateTime startAt,
+    required DateTime endAt,
+  }) async {
+    final mytStart = startAt.toUtc().add(const Duration(hours: 8));
+    final mytDay = DateTime.utc(mytStart.year, mytStart.month, mytStart.day);
+    final existing = await forDay(mytDay);
+    final active = [
+      for (final a in existing)
+        if (a.status.holdsSlot) a,
+    ];
+    if (active.length >= dailyCap) {
+      throw StateError('This day has reached the $dailyCap-booking daily cap.');
+    }
+    final overlaps = active.any(
+      (a) => startAt.isBefore(a.endAt) && endAt.isAfter(a.startAt),
+    );
+    if (overlaps) {
+      throw StateError('This time overlaps an existing booking.');
+    }
+    final row = await _client
+        .from(_table)
+        .insert({
+          'customer_id': customerId,
+          'service_id': serviceId,
+          'start_at': startAt.toUtc().toIso8601String(),
+          'end_at': endAt.toUtc().toIso8601String(),
+          'status': AppointmentStatus.confirmed.label,
+          'booking_source': 'Manual Booking',
+        })
+        .select(_columns)
+        .single();
+    return _fromJson(row, DepositStatus.received);
   }
 
   @override
@@ -200,6 +238,7 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
         ? startAt.add(const Duration(minutes: minDuration))
         : DateTime.parse(rawEnd).toUtc();
     final rawCreated = j['created_at']?.toString();
+    final rawSource = j['booking_source']?.toString().trim() ?? '';
     return Appointment(
       appointmentId: j['appointment_id'].toString(),
       customerId: j['customer_id']?.toString(),
@@ -209,12 +248,47 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
       createdAt: rawCreated == null ? null : DateTime.tryParse(rawCreated),
       status: AppointmentStatus.parse(j['status']),
       depositStatus: deposit,
+      bookingSource: rawSource.isNotEmpty ? rawSource : 'WhatsApp',
     );
   }
 }
 
 class SupabaseCustomerRepository implements CustomerRepository {
   SupabaseCustomerRepository(this._client);
+
+  @override
+  Future<Customer> findOrCreate({
+    required String name,
+    required String whatsappPhone,
+  }) async {
+    final cleanName = name.trim();
+    final cleanPhone = whatsappPhone.trim();
+    if (cleanName.isEmpty) throw ArgumentError('Customer name is required.');
+    if (cleanPhone.isEmpty) throw ArgumentError('WhatsApp number is required.');
+
+    final existing = await _client
+        .from('customers')
+        .select(_columns)
+        .eq('whatsapp_phone', cleanPhone)
+        .maybeSingle();
+    if (existing != null) {
+      final id = existing['customer_id'].toString();
+      final profiles = await _profiles(
+        _client
+            .from('customer_profiles')
+            .select(_profileColumns)
+            .eq('customer_id', id),
+      );
+      return _customer(existing, profiles);
+    }
+
+    final created = await _client
+        .from('customers')
+        .insert({'name': cleanName, 'whatsapp_phone': cleanPhone})
+        .select(_columns)
+        .single();
+    return _customer(created, const {});
+  }
 
   final SupabaseClient _client;
   static const _columns = 'customer_id, whatsapp_phone, name';
@@ -355,6 +429,10 @@ class SupabaseSalesRepository implements SalesRepository {
 
   final SupabaseClient _client;
 
+  static const _columns =
+      'sale_id, appointment_id, service_type, amount_rm, payment_method, '
+      'paid_at, image';
+
   @override
   Future<List<Sale>> forMonth(DateTime mytMonth) async {
     const myt = Duration(hours: 8);
@@ -402,6 +480,40 @@ class SupabaseSalesRepository implements SalesRepository {
         ),
     ];
   }
+
+  @override
+  Future<List<Sale>> forCustomer(String customerId) async {
+    final appts = await _client
+        .from('appointments')
+        .select('appointment_id, service_id')
+        .eq('customer_id', customerId);
+    if (appts.isEmpty) return const [];
+    final serviceOf = {
+      for (final a in appts)
+        a['appointment_id'].toString(): a['service_id'].toString(),
+    };
+    final rows = await _client
+        .from('sales')
+        .select(_columns)
+        .inFilter('appointment_id', serviceOf.keys.toList())
+        .order('paid_at', ascending: false);
+    return [for (final r in rows) _fromJson(r, serviceOf)];
+  }
+
+  static Sale _fromJson(
+    Map<String, dynamic> r,
+    Map<String, String> serviceOf,
+  ) => Sale(
+    saleId: r['sale_id'].toString(),
+    appointmentId: (r['appointment_id'] ?? '').toString(),
+    serviceId:
+        serviceOf[r['appointment_id']?.toString()] ??
+        r['service_type']?.toString(),
+    amountRm: double.tryParse((r['amount_rm'] ?? 0).toString()) ?? 0,
+    paymentMethod: PaymentMethod.parse(r['payment_method']),
+    paidAt: DateTime.parse(r['paid_at'].toString()).toUtc(),
+    image: r['image']?.toString(),
+  );
 
   @override
   Future<Sale> record(Sale sale) async {

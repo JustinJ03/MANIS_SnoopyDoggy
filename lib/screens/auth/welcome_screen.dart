@@ -6,7 +6,7 @@ import '../../core/theme/manis_theme.dart';
 import '../../providers/data_providers.dart';
 import 'auth_widgets.dart';
 
-/// Welcome · Before login: choose Log in or Create account.
+/// Welcome · Before login: log in to manage the salon.
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
 
@@ -16,12 +16,13 @@ class WelcomeScreen extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
     return Scaffold(
+      backgroundColor: const Color(0xFFFFF9FA),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 390, minHeight: 844),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -125,7 +126,7 @@ class WelcomeScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Log in or create an account to manage your salon.',
+                        'Log in to manage your salon.',
                         style: text.bodySmall?.copyWith(fontSize: 13),
                       ),
                       if (ref.watch(usingMockDataProvider)) ...[
@@ -148,15 +149,9 @@ class WelcomeScreen extends ConsumerWidget {
                         onPressed: () => context.push('/login'),
                         child: const Text('Log in'),
                       ),
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        onPressed: () => context.push('/signup'),
-                        child: const Text('Create account'),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 18),
-                  const CustomerBookingNote(),
                 ],
               ),
             ),

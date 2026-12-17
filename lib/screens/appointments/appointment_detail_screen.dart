@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/manis_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -29,7 +33,7 @@ class _AppointmentDetailScreenState
     extends ConsumerState<AppointmentDetailScreen> {
   var _saving = false;
   var _paymentOpen = false;
-  var _hasProofPhoto = false;
+  String? _proofPhotoPath;
   PaymentMethod? _selectedMethod;
   String? _paymentError;
   String? _amountError;
@@ -52,6 +56,45 @@ class _AppointmentDetailScreenState
     PaymentMethod.touchNGo => 'Touch ’n Go eWallet',
     PaymentMethod.cash => 'Cash',
   };
+
+  Future<void> _pickProofPhoto() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 80,
+      );
+      if (file != null && mounted) {
+        setState(() => _proofPhotoPath = file.path);
+      }
+    } catch (_) {
+      showSnack(
+        messenger,
+        "Couldn't open your photos. Allow photo access for MANIS in Settings.",
+      );
+    }
+  }
+
+  Future<String?> _uploadProofPhoto(String appointmentId) async {
+    final path = _proofPhotoPath;
+    if (path == null || ref.read(usingMockDataProvider)) return null;
+    final bytes = await File(path).readAsBytes();
+    final ext = path.split('.').last.toLowerCase();
+    final objectPath =
+        'receipts/$appointmentId-${DateTime.now().millisecondsSinceEpoch}.$ext';
+    final storage = Supabase.instance.client.storage.from('nails image');
+    await storage.uploadBinary(
+      objectPath,
+      bytes,
+      fileOptions: FileOptions(
+        contentType: ext == 'png' ? 'image/png' : 'image/jpeg',
+        upsert: false,
+      ),
+    );
+    return storage.getPublicUrl(objectPath);
+  }
 
   Future<void> _save(Booking b, Future<String?> Function() action) async {
     if (!mounted) return;
@@ -99,11 +142,13 @@ class _AppointmentDetailScreenState
       _paymentError = null;
     });
     await _save(b, () async {
+      final uploadedUrl = await _uploadProofPhoto(b.appointment.appointmentId);
       final sale = await completeBooking(
         ref,
         b,
         method,
         amountRm: parsedAmount,
+        imageUrl: uploadedUrl,
       );
       if (mounted) {
         setState(() {
@@ -142,7 +187,7 @@ class _AppointmentDetailScreenState
       return _SaleRecordedView(
         sale: _recordedSale!,
         booking: _recordedBooking!,
-        hasProofPhoto: _hasProofPhoto,
+        localPhotoPath: _proofPhotoPath,
         tngRefController: _tngRefController,
         displayPaymentLabel: _displayPaymentLabel,
       );
@@ -263,7 +308,7 @@ class _AppointmentDetailScreenState
                               : a.depositStatus.label,
                         ),
                         const SizedBox(height: 10),
-                        metaRow('Booked through', 'WhatsApp'),
+                        metaRow('Booked through', a.bookingSource),
                         const SizedBox(height: 10),
                         metaRow(
                           'Service details',
@@ -485,7 +530,7 @@ class _AppointmentDetailScreenState
                                 ),
                               ),
                               Text(
-                                '${_hasProofPhoto ? 1 : 0} / 1 photo · UI-only',
+                                '${_proofPhotoPath != null ? 1 : 0} / 1 photo',
                                 style: text.labelMedium?.copyWith(
                                   color: c.inkMuted,
                                   fontWeight: FontWeight.w600,
@@ -494,47 +539,59 @@ class _AppointmentDetailScreenState
                             ],
                           ),
                           const SizedBox(height: 6),
-                          Semantics(
-                            button: true,
-                            label: _hasProofPhoto
-                                ? 'Remove proof of service photo'
-                                : 'Add proof of service photo',
-                            child: Material(
-                              color: c.blushSoft,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                side: BorderSide(color: c.lineStrong),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: () => setState(
-                                  () => _hasProofPhoto = !_hasProofPhoto,
-                                ),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 48,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      _hasProofPhoto
-                                          ? '✓ Photo attached (UI-only preview)'
-                                          : '+ Add photo',
-                                      style: text.labelLarge?.copyWith(
-                                        color: c.action,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                          if (_proofPhotoPath case final photoPath?) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.file(
+                                File(photoPath),
+                                height: 160,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
                               ),
                             ),
+                            const SizedBox(height: 8),
+                          ],
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: enabled ? _pickProofPhoto : null,
+                                  icon: const Icon(
+                                    CupertinoIcons.photo_on_rectangle,
+                                  ),
+                                  label: Text(
+                                    _proofPhotoPath == null
+                                        ? '+ Add photo'
+                                        : 'Change photo',
+                                  ),
+                                ),
+                              ),
+                              if (_proofPhotoPath != null) ...[
+                                const SizedBox(width: 8),
+                                OutlinedButton(
+                                  onPressed: enabled
+                                      ? () => setState(
+                                          () => _proofPhotoPath = null,
+                                        )
+                                      : null,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: c.danger,
+                                  ),
+                                  child: const Text('Remove'),
+                                ),
+                              ],
+                            ],
                           ),
                           const SizedBox(height: ManisSpace.s3),
                           FilledButton(
                             onPressed: enabled
                                 ? () => _submitComplete(b)
                                 : null,
-                            child: const Text('Mark completed & record sale'),
+                            child: Text(
+                              _saving
+                                  ? 'Saving…'
+                                  : 'Mark completed & record sale',
+                            ),
                           ),
                         ],
                       ),
@@ -562,14 +619,14 @@ class _SaleRecordedView extends StatelessWidget {
   const _SaleRecordedView({
     required this.sale,
     required this.booking,
-    required this.hasProofPhoto,
+    required this.localPhotoPath,
     required this.tngRefController,
     required this.displayPaymentLabel,
   });
 
   final Sale sale;
   final Booking booking;
-  final bool hasProofPhoto;
+  final String? localPhotoPath;
   final TextEditingController tngRefController;
   final String Function(PaymentMethod) displayPaymentLabel;
 
@@ -578,6 +635,9 @@ class _SaleRecordedView extends StatelessWidget {
     final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
     final isCash = sale.paymentMethod == PaymentMethod.cash;
+    final hasImage =
+        (sale.image != null && sale.image!.isNotEmpty) ||
+        localPhotoPath != null;
 
     Widget ledgerRow(String left, String right, {bool bold = false}) => Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -749,7 +809,7 @@ class _SaleRecordedView extends StatelessWidget {
                 ),
               ),
             ],
-            if (hasProofPhoto) ...[
+            if (hasImage) ...[
               const SizedBox(height: ManisSpace.s3),
               Card(
                 child: Padding(
@@ -765,25 +825,27 @@ class _SaleRecordedView extends StatelessWidget {
                         children: [
                           Text('Nail-art picture', style: text.titleSmall),
                           Text(
-                            '1 photo · UI-only',
+                            '1 photo',
                             style: text.labelMedium?.copyWith(color: c.action),
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Container(
-                        height: 89,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: c.blushSoft,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          CupertinoIcons.photo,
-                          color: c.action,
-                          size: 28,
-                        ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: sale.image != null && sale.image!.isNotEmpty
+                            ? Image.network(
+                                sale.image!,
+                                height: 180,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                              )
+                            : Image.file(
+                                File(localPhotoPath!),
+                                height: 180,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                              ),
                       ),
                       const SizedBox(height: 6),
                       Text(booking.service.name, style: text.labelMedium),
