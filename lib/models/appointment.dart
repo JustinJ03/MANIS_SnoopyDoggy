@@ -13,6 +13,7 @@ class Appointment {
     required this.endAt,
     required this.status,
     required this.depositStatus,
+    this.bookingSource = 'WhatsApp',
     this.createdAt,
     this.requestedStartAt,
     this.requestedEndAt,
@@ -27,6 +28,9 @@ class Appointment {
   final DateTime startAt, endAt;
   final DateTime? createdAt;
   final AppointmentStatus status;
+
+  /// Origin of the booking (`WhatsApp` or `Manual Booking`).
+  final String bookingSource;
 
   /// Not a column: derived from the status and any `deposit_proofs` row whose
   /// `booking_id` is this appointment.
@@ -46,25 +50,23 @@ class Appointment {
     'created_at': createdAt?.toIso8601String(),
     'status': status.name,
     'deposit_status': depositStatus.name,
-    'requested_start_at': requestedStartAt?.toIso8601String(),
-    'requested_end_at': requestedEndAt?.toIso8601String(),
+    'booking_source': bookingSource,
   };
 
-  factory Appointment.fromJson(Map<String, dynamic> j) {
-    DateTime? date(Object? v) => v is String ? DateTime.parse(v) : null;
-    return Appointment(
-      appointmentId: j['appointment_id'] as String,
-      customerId: j['customer_id'] as String?,
-      serviceId: j['service_id'] as String,
-      startAt: DateTime.parse(j['start_at'] as String),
-      endAt: DateTime.parse(j['end_at'] as String),
-      createdAt: date(j['created_at']),
-      status: AppointmentStatus.values.byName(j['status'] as String),
-      depositStatus: DepositStatus.values.byName(j['deposit_status'] as String),
-      requestedStartAt: date(j['requested_start_at']),
-      requestedEndAt: date(j['requested_end_at']),
-    );
-  }
+  factory Appointment.fromJson(Map<String, dynamic> j) => Appointment(
+    appointmentId: j['appointment_id'] as String,
+    customerId: j['customer_id'] as String?,
+    serviceId: j['service_id'] as String,
+    startAt: DateTime.parse(j['start_at'] as String),
+    endAt: DateTime.parse(j['end_at'] as String),
+    createdAt: switch (j['created_at']) {
+      final String s => DateTime.parse(s),
+      _ => null,
+    },
+    status: AppointmentStatus.values.byName(j['status'] as String),
+    depositStatus: DepositStatus.values.byName(j['deposit_status'] as String),
+    bookingSource: (j['booking_source'] as String?) ?? 'WhatsApp',
+  );
 
   /// The only way to change status, so BR-07 is enforced in one place.
   /// Confirming marks the deposit received unless [depositStatus] says otherwise.
@@ -82,6 +84,7 @@ class Appointment {
       endAt: endAt,
       createdAt: createdAt,
       status: next,
+      bookingSource: bookingSource,
       depositStatus:
           depositStatus ??
           (next == AppointmentStatus.confirmed

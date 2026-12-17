@@ -36,81 +36,20 @@ void main() {
     });
   });
 
-  testWidgets('signed-out users land on Welcome with both choices', (
+  testWidgets('signed-out users land on Welcome with Log in choice', (
     tester,
   ) async {
     await pumpApp(tester, signedIn: false);
     expect(find.text('Welcome'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
-    expect(
-      find.widgetWithText(OutlinedButton, 'Create account'),
-      findsOneWidget,
-    );
-    expect(find.text('Booking as a customer?'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Create account'), findsNothing);
   });
 
-  testWidgets('Welcome opens Login and Create account', (tester) async {
+  testWidgets('Welcome opens Login', (tester) async {
     await pumpApp(tester, signedIn: false);
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
     expect(hint('Enter your email'), findsOneWidget);
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Create account'));
-    await tester.pumpAndSettle();
-    expect(hint('Enter your name'), findsOneWidget);
-    expect(hint('Confirm your password'), findsOneWidget);
-  });
-
-  testWidgets('Create account validates name, email and matching passwords', (
-    tester,
-  ) async {
-    await pumpApp(tester, signedIn: false);
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Create account'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
-    await tester.pump();
-    expect(find.text('Enter your name.'), findsOneWidget);
-    expect(find.text('Enter your email.'), findsOneWidget);
-    expect(find.text('Use at least 6 characters.'), findsOneWidget);
-
-    await tester.enterText(hint('Enter your name'), 'Cashlyn');
-    await tester.enterText(hint('Enter your email'), 'new@example.com');
-    await tester.enterText(hint('Enter your password'), 'secret123');
-    await tester.enterText(hint('Confirm your password'), 'different');
-    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
-    await tester.pump();
-    expect(find.text('Passwords do not match.'), findsOneWidget);
-  });
-
-  testWidgets('a valid sign-up lands on Schedule', (tester) async {
-    await pumpApp(tester, signedIn: false);
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Create account'));
-    await tester.pumpAndSettle();
-    await tester.enterText(hint('Enter your name'), 'Cashlyn');
-    await tester.enterText(hint('Enter your email'), 'new@example.com');
-    await tester.enterText(hint('Enter your password'), 'secret123');
-    await tester.enterText(hint('Confirm your password'), 'secret123');
-    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
-    await tester.pumpAndSettle();
-    expect(find.byType(NavigationBar), findsOneWidget);
-  });
-
-  testWidgets('an existing email shows an inline error', (tester) async {
-    await pumpApp(tester, signedIn: false);
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Create account'));
-    await tester.pumpAndSettle();
-    await tester.enterText(hint('Enter your name'), 'Dup');
-    await tester.enterText(hint('Enter your email'), mockOwnerEmail);
-    await tester.enterText(hint('Enter your password'), 'secret123');
-    await tester.enterText(hint('Confirm your password'), 'secret123');
-    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('An account with this email already exists.'),
-      findsOneWidget,
-    );
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(hint('Enter your password'), findsOneWidget);
   });
 }

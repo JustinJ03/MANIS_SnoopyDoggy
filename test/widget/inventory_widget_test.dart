@@ -65,7 +65,7 @@ void main() {
       await _openInventory(tester);
       expect(find.byTooltip('Use one Top coat'), findsOneWidget);
       expect(find.byTooltip('Add one Top coat'), findsOneWidget);
-      expect(find.byTooltip('Edit Top coat'), findsOneWidget);
+      expect(find.byTooltip('More actions for Top coat'), findsOneWidget);
     });
 
     testWidgets('the Add item button is available', (tester) async {
@@ -73,10 +73,13 @@ void main() {
       expect(find.byTooltip('Add item'), findsOneWidget);
     });
 
-    testWidgets('the All / Low stock filter is available', (tester) async {
+    testWidgets('the All / Low stock / Out of stock filter is available', (
+      tester,
+    ) async {
       await _openInventory(tester);
       expect(find.text('All items (6)'), findsOneWidget);
-      expect(find.text('Low stock (2)'), findsOneWidget);
+      expect(find.text('Low stock (1)'), findsOneWidget);
+      expect(find.text('Out of stock (1)'), findsOneWidget);
     });
 
     testWidgets('adding one to a low item brings it back to In stock', (

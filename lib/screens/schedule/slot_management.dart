@@ -5,18 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/manis_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/appointment.dart';
+import '../../models/customer.dart';
+import '../../models/service.dart';
 import '../../providers/data_providers.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/readable.dart';
 import '../../widgets/sheet_bar.dart';
-import '../../widgets/status_label.dart';
+import '../../widgets/async_view.dart';
 
 /// A displayable free-slot window on one MYT day.
-///
-/// No `slots` table exists in Supabase (`SlotAvailabilityEngine` computes open
-/// windows deterministically from 08:00–21:00 MYT and the 5-booking daily cap),
-/// so default open windows are computed from real appointments while manual
-/// owner edits/additions/deletions live in session state and are flagged UI-only.
 class FreeSlotWindow {
   const FreeSlotWindow({
     required this.id,
@@ -184,7 +181,6 @@ List<FreeSlotWindow> computeVisibleSlots(
     }
   }
 
-  // Include overrides moved onto this day from another day + custom slots.
   final movedHere = [
     for (final entry in uiState.overrides.entries)
       if (!uiState.hiddenIds.contains(entry.key) &&
@@ -421,23 +417,12 @@ class ManageSlotsScreen extends ConsumerWidget {
                                   ),
                                 ],
                               ),
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  const StatusLabel(
-                                    'Available',
-                                    tone: Tone.success,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'View details ›',
-                                    style: text.labelMedium?.copyWith(
-                                      color: c.action,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                'View details ›',
+                                style: text.labelMedium?.copyWith(
+                                  color: c.action,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ],
                           ),
@@ -515,8 +500,6 @@ class SlotDetailsScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const StatusLabel('Available', tone: Tone.success),
-                    const SizedBox(height: ManisSpace.s3),
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -592,7 +575,8 @@ class SlotDetailsScreen extends ConsumerWidget {
   }
 }
 
-/// UI-02E · Add slot (`165:101`) and UI-02G · Edit slot (`165:197`).
+/// UI-02E · Add slot (`165:101`) and UI-02G · Edit slot (`165:197`) with
+/// BR-03 overlap double-check validation across dates and times.
 class SlotFormScreen extends ConsumerStatefulWidget {
   const SlotFormScreen({super.key, required this.initialDay, this.editing});
 
@@ -616,8 +600,8 @@ class _SlotFormScreenState extends ConsumerState<SlotFormScreen> {
     super.initState();
     final e = widget.editing;
     _day = e?.mytDay ?? widget.initialDay;
-    _startMinutes = e?.startMinutes ?? 15 * 60 + 30;
-    _endMinutes = e?.endMinutes ?? 17 * 60 + 30;
+    _startMinutes = e?.startMinutes ?? 20 * 60 + 15;
+    _endMinutes = e?.endMinutes ?? 21 * 60;
   }
 
   Future<void> _pickDate() async {
@@ -650,9 +634,10 @@ class _SlotFormScreenState extends ConsumerState<SlotFormScreen> {
       ),
     );
     if (ok ?? false) {
-      setState(
-        () => _day = DateTime.utc(picked.year, picked.month, picked.day),
-      );
+      setState(() {
+        _day = DateTime.utc(picked.year, picked.month, picked.day);
+        _error = null;
+      });
     }
   }
 
@@ -698,12 +683,54 @@ class _SlotFormScreenState extends ConsumerState<SlotFormScreen> {
     }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (_endMinutes <= _startMinutes) {
       setState(() => _error = 'The end time must be after the start time.');
       return;
     }
+
+    // BR-03 double-check: prevent overlapping slots or bookings on the same date.
+    final bookings = await ref.read(dayBookingsProvider(_day).future);
+    final dayAppointments = [
+      for (final b in bookings)
+        if (mytDayOf(b.appointment.startAt) == _day) b.appointment,
+    ];
+    for (final a in dayAppointments) {
+      if (!a.status.holdsSlot) continue;
+      final aStart = toMyt(a.startAt).hour * 60 + toMyt(a.startAt).minute;
+      final aEnd = toMyt(a.endAt).hour * 60 + toMyt(a.endAt).minute;
+      if (_startMinutes < aEnd && _endMinutes > aStart) {
+        if (mounted) {
+          setState(
+            () => _error =
+                'Overlaps with an existing booking (${formatTimeRange(a.startAt, a.endAt)}) on ${formatDate(_day)}.',
+          );
+        }
+        return;
+      }
+    }
+
+    final existingSlots = computeVisibleSlots(
+      _day,
+      dayAppointments,
+      ref.read(uiOnlySlotsProvider),
+    );
+    for (final other in existingSlots) {
+      if (widget.editing?.id == other.id) continue;
+      if (_startMinutes < other.endMinutes &&
+          _endMinutes > other.startMinutes) {
+        if (mounted) {
+          setState(
+            () => _error =
+                'Overlaps with an existing slot (${other.timeLabel}) on ${formatDate(_day)}.',
+          );
+        }
+        return;
+      }
+    }
+
     final notifier = ref.read(uiOnlySlotsProvider.notifier);
+    if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (widget.editing case final existing?) {
       notifier.updateSlot(
@@ -845,6 +872,384 @@ class _SlotFormScreenState extends ConsumerState<SlotFormScreen> {
               child: const Text('Cancel'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// UI-02C · Manual Booking screen (tags created bookings with
+/// `booking_source = 'Manual Booking'`).
+class ManualBookingScreen extends ConsumerStatefulWidget {
+  const ManualBookingScreen({super.key, required this.initialDay});
+
+  final DateTime initialDay;
+
+  @override
+  ConsumerState<ManualBookingScreen> createState() =>
+      _ManualBookingScreenState();
+}
+
+class _ManualBookingScreenState extends ConsumerState<ManualBookingScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+
+  Customer? _selectedCustomer;
+  Service? _selectedService;
+  late DateTime _day;
+  int _startMinutes = 10 * 60;
+  var _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _day = widget.initialDay;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  int get _durationMinutes => _selectedService?.durationMax ?? 60;
+  int get _endMinutes => _startMinutes + _durationMinutes;
+
+  Future<void> _pickDate() async {
+    var picked = DateTime(_day.year, _day.month, _day.day);
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (c) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SheetBar(
+              title: 'Booking date',
+              onDone: () => Navigator.pop(c, true),
+            ),
+            SizedBox(
+              height: 216,
+              child: CupertinoDatePicker(
+                mode: CupertinoDatePickerMode.date,
+                initialDateTime: picked,
+                minimumDate: DateTime(_day.year - 1),
+                maximumDate: DateTime(_day.year + 1, 12, 31),
+                onDateTimeChanged: (d) => picked = d,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok ?? false) {
+      setState(() {
+        _day = DateTime.utc(picked.year, picked.month, picked.day);
+        _error = null;
+      });
+    }
+  }
+
+  Future<void> _pickStartTime() async {
+    var picked = DateTime(2026, 1, 1, _startMinutes ~/ 60, _startMinutes % 60);
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      builder: (c) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SheetBar(title: 'Start time', onDone: () => Navigator.pop(c, true)),
+            SizedBox(
+              height: 216,
+              child: CupertinoDatePicker(
+                mode: CupertinoDatePickerMode.time,
+                minuteInterval: 15,
+                initialDateTime: picked,
+                onDateTimeChanged: (d) => picked = d,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok ?? false) {
+      setState(() {
+        _startMinutes = picked.hour * 60 + picked.minute;
+        _error = null;
+      });
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final service = _selectedService;
+    if (service == null) {
+      setState(() => _error = 'Please select a service.');
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final customer =
+          _selectedCustomer ??
+          await ref
+              .read(customerRepositoryProvider)
+              .findOrCreate(
+                name: _nameCtrl.text.trim(),
+                whatsappPhone: _phoneCtrl.text.trim(),
+              );
+
+      // Convert MYT date + minutes to UTC.
+      final startUtc = DateTime.utc(
+        _day.year,
+        _day.month,
+        _day.day,
+        _startMinutes ~/ 60,
+        _startMinutes % 60,
+      ).subtract(const Duration(hours: 8));
+      final endUtc = startUtc.add(Duration(minutes: _durationMinutes));
+
+      final created = await ref
+          .read(appointmentRepositoryProvider)
+          .createManualBooking(
+            customerId: customer.customerId,
+            serviceId: service.serviceId,
+            startAt: startUtc,
+            endAt: endUtc,
+          );
+
+      invalidateBookings(ref, created);
+      invalidateCustomer(ref, customer.customerId);
+
+      if (mounted) {
+        showSnack(messenger, 'Manual booking added for ${customer.name}.');
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = formatErrorMessage(
+            e,
+            "Couldn't save booking. Check your connection.",
+          );
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ManisColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final customers = ref.watch(customersProvider).value ?? const <Customer>[];
+    final services = [
+      for (final s in ref.watch(servicesProvider).value ?? const <Service>[])
+        if (s.isActive) s,
+    ];
+    final online = ref.watch(onlineProvider);
+
+    Widget label(String s) => Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(
+        s,
+        style: text.labelMedium?.copyWith(
+          color: c.inkMuted,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+
+    Widget pickerBox({required String value, required VoidCallback onTap}) =>
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 49),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: c.surfaceRaised,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: c.lineStrong),
+            ),
+            child: Row(
+              children: [
+                Expanded(child: Text(value, style: text.labelLarge)),
+                Icon(CupertinoIcons.chevron_down, size: 16, color: c.inkMuted),
+              ],
+            ),
+          ),
+        );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Manual booking')),
+      body: Readable(
+        builder: (context, insets) => Form(
+          key: _formKey,
+          child: ListView(
+            padding: insets,
+            children: [
+              Text('SCHEDULE / WALK-IN OR DIRECT', style: text.labelSmall),
+              const SizedBox(height: ManisSpace.s1),
+              Text('New manual booking', style: text.displayMedium),
+              const SizedBox(height: ManisSpace.s1),
+              Text(
+                'Record a confirmed booking directly onto the schedule.',
+                style: text.bodySmall?.copyWith(fontSize: 13),
+              ),
+              const SizedBox(height: ManisSpace.s3),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(ManisSpace.s3),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (customers.isNotEmpty) ...[
+                        label('Existing customer (optional)'),
+                        DropdownButtonFormField<Customer?>(
+                          initialValue: _selectedCustomer,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            hintText: 'New walk-in customer',
+                          ),
+                          items: [
+                            const DropdownMenuItem<Customer?>(
+                              value: null,
+                              child: Text('New customer'),
+                            ),
+                            for (final cust in customers)
+                              DropdownMenuItem<Customer?>(
+                                value: cust,
+                                child: Text(
+                                  cust.whatsappPhone.isEmpty
+                                      ? cust.name
+                                      : '${cust.name} (${cust.whatsappPhone})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (cust) {
+                            setState(() {
+                              _selectedCustomer = cust;
+                              if (cust != null) {
+                                _nameCtrl.text = cust.name;
+                                _phoneCtrl.text = cust.whatsappPhone;
+                              } else {
+                                _nameCtrl.clear();
+                                _phoneCtrl.clear();
+                              }
+                            });
+                          },
+                        ),
+                        const SizedBox(height: ManisSpace.s3),
+                      ],
+                      label('Customer name'),
+                      TextFormField(
+                        controller: _nameCtrl,
+                        enabled: _selectedCustomer == null,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                          hintText: 'e.g. Aina Sofea',
+                        ),
+                        validator: (v) => (v?.trim().isEmpty ?? true)
+                            ? 'Enter customer name.'
+                            : null,
+                      ),
+                      const SizedBox(height: ManisSpace.s3),
+                      label('WhatsApp number'),
+                      TextFormField(
+                        controller: _phoneCtrl,
+                        enabled: _selectedCustomer == null,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          hintText: '+60 1X-XXX XXXX',
+                        ),
+                        validator: (v) =>
+                            RegExp(r'\d').allMatches(v ?? '').length < 7
+                            ? 'Enter a valid phone number.'
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: ManisSpace.s3),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(ManisSpace.s3),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      label('Service'),
+                      DropdownButtonFormField<Service>(
+                        initialValue: _selectedService,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          hintText: 'Select service',
+                        ),
+                        items: [
+                          for (final s in services)
+                            DropdownMenuItem<Service>(
+                              value: s,
+                              child: Text(
+                                '${s.name} · ${formatRm(s.priceRm)} (${s.durationMax}m)',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (s) => setState(() {
+                          _selectedService = s;
+                          _error = null;
+                        }),
+                        validator: (v) =>
+                            v == null ? 'Select a service.' : null,
+                      ),
+                      const SizedBox(height: ManisSpace.s3),
+                      label('Date'),
+                      pickerBox(value: formatDate(_day), onTap: _pickDate),
+                      const SizedBox(height: ManisSpace.s3),
+                      label('Start time'),
+                      pickerBox(
+                        value:
+                            '${formatClock(_startMinutes ~/ 60, _startMinutes % 60)} '
+                            '(ends ${formatClock(_endMinutes ~/ 60, _endMinutes % 60)})',
+                        onTap: _pickStartTime,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: ManisSpace.s3),
+                Text(_error!, style: text.bodySmall?.copyWith(color: c.danger)),
+              ],
+              const SizedBox(height: ManisSpace.s3),
+              FilledButton(
+                onPressed: online && !_saving ? _submit : null,
+                child: Text(_saving ? 'Saving…' : 'Confirm manual booking'),
+              ),
+              const SizedBox(height: ManisSpace.s2),
+              OutlinedButton(
+                onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                style: OutlinedButton.styleFrom(foregroundColor: c.action),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -35,7 +35,7 @@ final inventoryRepositoryProvider = Provider<InventoryRepository>(
   (ref) => MockInventoryRepository(),
 );
 final salesRepositoryProvider = Provider<SalesRepository>(
-  (ref) => MockSalesRepository(),
+  (ref) => MockSalesRepository(null, ref.watch(appointmentRepositoryProvider)),
 );
 
 /// An appointment joined with its customer and service, for UI-02 and UI-03.
@@ -131,6 +131,7 @@ Future<Sale> completeBooking(
   Booking b,
   PaymentMethod method, {
   double? amountRm,
+  String? imageUrl,
 }) async {
   final done = await ref
       .read(appointmentRepositoryProvider)
@@ -146,9 +147,13 @@ Future<Sale> completeBooking(
           amountRm: amountRm ?? b.service.priceRm,
           paymentMethod: method,
           paidAt: DateTime.now().toUtc(),
+          image: imageUrl,
         ),
       );
   ref.invalidate(monthSalesProvider(mytMonthOf(sale.paidAt)));
+  if (done.customerId case final cid?) {
+    ref.invalidate(customerSalesProvider(cid));
+  }
   await ref.read(inventoryRepositoryProvider).deductUsage(b.service.serviceId);
   ref.invalidate(inventoryProvider);
   return sale;
@@ -263,12 +268,24 @@ final monthSalesProvider = FutureProvider.family<List<Sale>, DateTime>(
   ),
 );
 
+/// Completed sales (and receipt photos) for one customer (UI-06B).
+final customerSalesProvider = FutureProvider.family<List<Sale>, String>(
+  (ref, customerId) => cachedRead(
+    ref,
+    'sales:customer:$customerId',
+    ref.watch(salesRepositoryProvider).forCustomer(customerId),
+    (l) => encodeAll(l, (s) => s.toJson()),
+    (j) => decodeAll(j, Sale.fromJson),
+  ),
+);
+
 /// Drops every cached list, e.g. on sign-in/out: rows hidden by RLS for one
 /// session must not linger into the next.
 void invalidateAllData(Ref ref) => ref
   ..invalidate(servicesProvider)
   ..invalidate(customersProvider)
   ..invalidate(customerProvider)
+  ..invalidate(customerSalesProvider)
   ..invalidate(customerHistoryProvider)
   ..invalidate(dayBookingsProvider)
   ..invalidate(weekBookingsProvider)

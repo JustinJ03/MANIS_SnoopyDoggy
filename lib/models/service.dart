@@ -1,7 +1,7 @@
-/// BR-03: every service takes 120–180 minutes.
-const minDuration = 120, maxDuration = 180;
+/// BR-03: every service takes 45–180 minutes.
+const minDuration = 45, maxDuration = 180;
 
-const serviceTypes = ['Gel', 'Extensions', 'Nail art'];
+const serviceTypes = ['Manicure', 'Pedicure'];
 
 class Service {
   const Service({

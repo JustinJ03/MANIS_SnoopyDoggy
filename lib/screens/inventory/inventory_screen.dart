@@ -24,6 +24,8 @@ class _InventoryNotice {
 
 enum _ItemMenuAction { edit, delete }
 
+enum _StockFilter { all, lowStock, outOfStock }
+
 /// Upper bound for a typed or stepped quantity; catches slips like 1000.
 const maxStock = 999;
 
@@ -39,7 +41,7 @@ class InventoryScreen extends ConsumerStatefulWidget {
 
 class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   final _search = TextEditingController();
-  var _lowOnly = false;
+  var _filter = _StockFilter.all;
   _InventoryNotice? _notice;
 
   /// Items with a save or delete in flight. Their controls stay disabled until
@@ -160,11 +162,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final online = ref.watch(onlineProvider);
     final value = ref.watch(inventoryProvider);
     final all = value.value ?? const <InventoryItem>[];
-    final lowCount = all.where((i) => i.level != StockLevel.inStock).length;
+    final lowCount = all.where((i) => i.level == StockLevel.low).length;
+    final outCount = all.where((i) => i.level == StockLevel.out).length;
     final query = _search.text.trim().toLowerCase();
     final items = [
       for (final i in all)
-        if ((!_lowOnly || i.level != StockLevel.inStock) &&
+        if ((_filter == _StockFilter.all ||
+                (_filter == _StockFilter.lowStock &&
+                    i.level == StockLevel.low) ||
+                (_filter == _StockFilter.outOfStock &&
+                    i.level == StockLevel.out)) &&
             (query.isEmpty ||
                 i.name.toLowerCase().contains(query) ||
                 i.unit.toLowerCase().contains(query)))
@@ -173,132 +180,172 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
 
     return Scaffold(
+      // Figma: background: #FFF9FA;
       appBar: AppBar(title: const Text('Inventory')),
-      body: Readable(
-        builder: (context, insets) => PullToRefresh(
-          onRefresh: () => ref.refresh(inventoryProvider.future),
-          child: ListView(
-            padding: insets,
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('SALON SUPPLIES', style: text.labelSmall),
-                  const SizedBox(height: ManisSpace.s1),
-                  Text('Stock levels', style: text.displayMedium),
-                  const SizedBox(height: ManisSpace.s1),
-                  Text(
-                    'Review quantities and keep track of reorder points.',
-                    style: text.bodySmall?.copyWith(fontSize: 13),
-                  ),
-                  if (_notice case final notice?) ...[
-                    const SizedBox(height: ManisSpace.s3),
-                    _InventoryNoticeBanner(notice: notice),
-                  ],
-                  const SizedBox(height: ManisSpace.s3),
-                  Text(
-                    'Search inventory',
-                    style: text.labelMedium?.copyWith(
-                      color: c.inkMuted,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: ManisSpace.s1),
-                  TextField(
-                    controller: _search,
-                    onChanged: (_) => setState(() {}),
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: 'Search items',
-                      hintStyle: text.bodyMedium?.copyWith(color: c.inkMuted),
-                    ),
-                  ),
-                  const SizedBox(height: ManisSpace.s3),
-                  if (largeText)
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            // Figma: width: 390px; min-height: 844px;
+            constraints: const BoxConstraints(maxWidth: 390, minHeight: 844),
+            child: Readable(
+              builder: (context, insets) => PullToRefresh(
+                onRefresh: () => ref.refresh(inventoryProvider.future),
+                child: ListView(
+                  padding: insets,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _FilterPill(
-                          label: 'All items (${all.length})',
-                          selected: !_lowOnly,
-                          onTap: () => setState(() => _lowOnly = false),
+                        Text('SALON SUPPLIES', style: text.labelSmall),
+                        const SizedBox(height: ManisSpace.s1),
+                        Text('Stock levels', style: text.displayMedium),
+                        const SizedBox(height: ManisSpace.s1),
+                        Text(
+                          'Review quantities and keep track of reorder points.',
+                          style: text.bodySmall?.copyWith(fontSize: 13),
                         ),
-                        const SizedBox(height: ManisSpace.s2),
-                        _FilterPill(
-                          label: 'Low stock ($lowCount)',
-                          selected: _lowOnly,
-                          onTap: () => setState(() => _lowOnly = true),
-                        ),
-                      ],
-                    )
-                  else
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _FilterPill(
-                            label: 'All items (${all.length})',
-                            selected: !_lowOnly,
-                            onTap: () => setState(() => _lowOnly = false),
+                        if (_notice case final notice?) ...[
+                          const SizedBox(height: ManisSpace.s3),
+                          _InventoryNoticeBanner(notice: notice),
+                        ],
+                        const SizedBox(height: ManisSpace.s3),
+                        Text(
+                          'Search inventory',
+                          style: text.labelMedium?.copyWith(
+                            color: c.inkMuted,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(width: ManisSpace.s2),
-                        Expanded(
-                          child: _FilterPill(
-                            label: 'Low stock ($lowCount)',
-                            selected: _lowOnly,
-                            onTap: () => setState(() => _lowOnly = true),
+                        const SizedBox(height: ManisSpace.s1),
+                        TextField(
+                          controller: _search,
+                          onChanged: (_) => setState(() {}),
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            hintText: 'Search items',
+                            hintStyle: text.bodyMedium?.copyWith(
+                              color: c.inkMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: ManisSpace.s3),
+                        if (largeText)
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _FilterPill(
+                                label: 'All items (${all.length})',
+                                selected: _filter == _StockFilter.all,
+                                onTap: () =>
+                                    setState(() => _filter = _StockFilter.all),
+                              ),
+                              const SizedBox(height: ManisSpace.s2),
+                              _FilterPill(
+                                label: 'Low stock ($lowCount)',
+                                selected: _filter == _StockFilter.lowStock,
+                                onTap: () => setState(
+                                  () => _filter = _StockFilter.lowStock,
+                                ),
+                              ),
+                              const SizedBox(height: ManisSpace.s2),
+                              _FilterPill(
+                                label: 'Out of stock ($outCount)',
+                                selected: _filter == _StockFilter.outOfStock,
+                                onTap: () => setState(
+                                  () => _filter = _StockFilter.outOfStock,
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _FilterPill(
+                                  label: 'All items (${all.length})',
+                                  selected: _filter == _StockFilter.all,
+                                  onTap: () => setState(
+                                    () => _filter = _StockFilter.all,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: ManisSpace.s2),
+                              Expanded(
+                                child: _FilterPill(
+                                  label: 'Low stock ($lowCount)',
+                                  selected: _filter == _StockFilter.lowStock,
+                                  onTap: () => setState(
+                                    () => _filter = _StockFilter.lowStock,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: ManisSpace.s2),
+                              Expanded(
+                                child: _FilterPill(
+                                  label: 'Out of stock ($outCount)',
+                                  selected: _filter == _StockFilter.outOfStock,
+                                  onTap: () => setState(
+                                    () => _filter = _StockFilter.outOfStock,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        const SizedBox(height: ManisSpace.s3),
+                        if (!value.hasValue || items.isEmpty)
+                          AsyncView(
+                            value: value,
+                            onRetry: () => ref.invalidate(inventoryProvider),
+                            builder: (_) => Center(
+                              child: EmptyState(
+                                query.isNotEmpty
+                                    ? 'No matching items'
+                                    : switch (_filter) {
+                                        _StockFilter.all => 'No items yet',
+                                        _StockFilter.lowStock =>
+                                          'Nothing is low on stock',
+                                        _StockFilter.outOfStock =>
+                                          'Nothing is out of stock',
+                                      },
+                              ),
+                            ),
+                          )
+                        else
+                          for (final i in items) ...[
+                            _InventoryCard(
+                              item: i,
+                              canEdit: !_saving.contains(i.itemId),
+                              online: online,
+                              largeText: largeText,
+                              onDecrement: () =>
+                                  _save(i.copyWith(quantity: i.quantity - 1)),
+                              onIncrement: () =>
+                                  _save(i.copyWith(quantity: i.quantity + 1)),
+                              onEdit: () => _edit(i),
+                              onDelete: () => _confirmAndDelete(i),
+                            ),
+                            const SizedBox(height: ManisSpace.s3),
+                          ],
+                        const SizedBox(height: ManisSpace.s1),
+                        SizedBox(
+                          width: double.infinity,
+                          child: Tooltip(
+                            message: 'Add item',
+                            child: FilledButton(
+                              onPressed: online && !_saving.contains('')
+                                  ? _add
+                                  : null,
+                              child: const Text('+ Add item'),
+                            ),
                           ),
                         ),
                       ],
                     ),
-                  const SizedBox(height: ManisSpace.s3),
-                  if (!value.hasValue || items.isEmpty)
-                    AsyncView(
-                      value: value,
-                      onRetry: () => ref.invalidate(inventoryProvider),
-                      builder: (_) => Center(
-                        child: EmptyState(
-                          query.isNotEmpty
-                              ? 'No matching items'
-                              : (_lowOnly
-                                    ? 'Nothing is low on stock'
-                                    : 'No items yet'),
-                        ),
-                      ),
-                    )
-                  else
-                    for (final i in items) ...[
-                      _InventoryCard(
-                        item: i,
-                        canEdit: !_saving.contains(i.itemId),
-                        online: online,
-                        largeText: largeText,
-                        onDecrement: () =>
-                            _save(i.copyWith(quantity: i.quantity - 1)),
-                        onIncrement: () =>
-                            _save(i.copyWith(quantity: i.quantity + 1)),
-                        onEdit: () => _edit(i),
-                        onDelete: () => _confirmAndDelete(i),
-                      ),
-                      const SizedBox(height: ManisSpace.s3),
-                    ],
-                  const SizedBox(height: ManisSpace.s1),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Tooltip(
-                      message: 'Add item',
-                      child: FilledButton(
-                        onPressed: online && !_saving.contains('')
-                            ? _add
-                            : null,
-                        child: const Text('+ Add item'),
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -341,12 +388,16 @@ class _FilterPill extends StatelessWidget {
                 vertical: ManisSpace.s2,
               ),
               child: Center(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: text.labelLarge?.copyWith(
-                    color: selected ? c.inkOnBlush : c.action,
-                    fontWeight: FontWeight.w600,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    textAlign: TextAlign.center,
+                    style: text.labelLarge?.copyWith(
+                      color: selected ? c.inkOnBlush : c.action,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -452,11 +503,6 @@ class _InventoryCard extends StatelessWidget {
       icon: const Icon(CupertinoIcons.plus),
       onPressed: canEdit && item.quantity < maxStock ? onIncrement : null,
     );
-    final editButton = IconButton(
-      tooltip: 'Edit ${item.name}',
-      icon: const Icon(CupertinoIcons.pencil),
-      onPressed: canEdit ? onEdit : null,
-    );
 
     return Card(
       child: Padding(
@@ -478,7 +524,7 @@ class _InventoryCard extends StatelessWidget {
                 '${_qty(item)} · reorder at ${item.reorderLevel}',
                 style: text.bodySmall,
               ),
-              Wrap(children: [minusButton, plusButton, editButton, menuButton]),
+              Wrap(children: [minusButton, plusButton, menuButton]),
             ] else ...[
               Row(
                 children: [
@@ -500,9 +546,7 @@ class _InventoryCard extends StatelessWidget {
                   menuButton,
                 ],
               ),
-              Row(
-                children: [minusButton, plusButton, const Spacer(), editButton],
-              ),
+              Row(children: [minusButton, plusButton]),
             ],
           ],
         ),
@@ -674,158 +718,169 @@ class _InventoryItemFormScreenState extends State<InventoryItemFormScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_isNew ? 'Add item' : 'Update stock')),
-      body: Readable(
-        builder: (_, insets) => Form(
-          key: _form,
-          child: ListView(
-            padding: insets,
-            children: [
-              Text(
-                _isNew ? 'INVENTORY / NEW ITEM' : 'INVENTORY / EDIT ITEM',
-                style: text.labelSmall,
-              ),
-              const SizedBox(height: ManisSpace.s1),
-              Text(
-                _isNew ? 'New inventory item' : widget.item.name,
-                style: text.displayMedium,
-              ),
-              const SizedBox(height: ManisSpace.s1),
-              Text(
-                _isNew
-                    ? 'Enter the starting stock and set a reorder level.'
-                    : 'Adjust the on-hand quantity and reorder level.',
-                style: text.bodySmall?.copyWith(fontSize: 13),
-              ),
-              const SizedBox(height: ManisSpace.s3),
-              if (!_isNew) ...[
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(ManisSpace.s3),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: ManisSpace.s2,
-                          runSpacing: ManisSpace.s1,
-                          children: [
-                            Text('Current stock', style: text.titleSmall),
-                            StatusLabel.stock(widget.item.level),
-                          ],
-                        ),
-                        const SizedBox(height: ManisSpace.s2),
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          spacing: ManisSpace.s2,
-                          children: [
-                            Text('On hand', style: text.bodySmall),
-                            Text(_qty(widget.item), style: text.labelLarge),
-                          ],
-                        ),
-                        const SizedBox(height: ManisSpace.s1),
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          spacing: ManisSpace.s2,
-                          children: [
-                            Text('Reorder level', style: text.bodySmall),
-                            Text(reorderUnit, style: text.labelLarge),
-                          ],
-                        ),
-                      ],
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            // Figma: width: 390px; min-height: 844px;
+            constraints: const BoxConstraints(maxWidth: 390, minHeight: 844),
+            child: Readable(
+              builder: (_, insets) => Form(
+                key: _form,
+                child: ListView(
+                  padding: insets,
+                  children: [
+                    Text(
+                      _isNew ? 'INVENTORY / NEW ITEM' : 'INVENTORY / EDIT ITEM',
+                      style: text.labelSmall,
                     ),
-                  ),
-                ),
-                const SizedBox(height: ManisSpace.s3),
-              ],
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(ManisSpace.s3),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      label('Item name'),
-                      TextFormField(
-                        key: const ValueKey('inventory_name_field'),
-                        controller: _name,
-                        autofocus: _isNew,
-                        decoration: InputDecoration(
-                          hintText: 'e.g. Nail files',
-                          hintStyle: text.bodyMedium?.copyWith(
-                            color: c.inkMuted,
+                    const SizedBox(height: ManisSpace.s1),
+                    Text(
+                      _isNew ? 'New inventory item' : widget.item.name,
+                      style: text.displayMedium,
+                    ),
+                    const SizedBox(height: ManisSpace.s1),
+                    Text(
+                      _isNew
+                          ? 'Enter the starting stock and set a reorder level.'
+                          : 'Adjust the on-hand quantity and reorder level.',
+                      style: text.bodySmall?.copyWith(fontSize: 13),
+                    ),
+                    const SizedBox(height: ManisSpace.s3),
+                    if (!_isNew) ...[
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(ManisSpace.s3),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: ManisSpace.s2,
+                                runSpacing: ManisSpace.s1,
+                                children: [
+                                  Text('Current stock', style: text.titleSmall),
+                                  StatusLabel.stock(widget.item.level),
+                                ],
+                              ),
+                              const SizedBox(height: ManisSpace.s2),
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                spacing: ManisSpace.s2,
+                                children: [
+                                  Text('On hand', style: text.bodySmall),
+                                  Text(
+                                    _qty(widget.item),
+                                    style: text.labelLarge,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: ManisSpace.s1),
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                spacing: ManisSpace.s2,
+                                children: [
+                                  Text('Reorder level', style: text.bodySmall),
+                                  Text(reorderUnit, style: text.labelLarge),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
-                        textCapitalization: TextCapitalization.sentences,
-                        textInputAction: TextInputAction.next,
-                        validator: _required,
                       ),
                       const SizedBox(height: ManisSpace.s3),
-                      label('Quantity on hand'),
-                      TextFormField(
-                        key: const ValueKey('inventory_quantity_field'),
-                        controller: _quantity,
-                        autofocus: !_isNew,
-                        decoration: InputDecoration(
-                          hintText: '0',
-                          hintStyle: text.bodyMedium?.copyWith(
-                            color: c.inkMuted,
-                          ),
-                        ),
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.next,
-                        validator: _wholeNumber,
-                      ),
-                      const SizedBox(height: ManisSpace.s3),
-                      label('Unit (bottles, pieces, etc.)'),
-                      TextFormField(
-                        key: const ValueKey('inventory_unit_field'),
-                        controller: _unit,
-                        decoration: InputDecoration(
-                          hintText: 'e.g. bottle, pack',
-                          hintStyle: text.bodyMedium?.copyWith(
-                            color: c.inkMuted,
-                          ),
-                        ),
-                        textInputAction: TextInputAction.next,
-                        validator: _required,
-                      ),
-                      const SizedBox(height: ManisSpace.s3),
-                      label('Reorder level'),
-                      TextFormField(
-                        key: const ValueKey('inventory_reorder_field'),
-                        controller: _reorder,
-                        decoration: InputDecoration(
-                          hintText: '0',
-                          hintStyle: text.bodyMedium?.copyWith(
-                            color: c.inkMuted,
-                          ),
-                        ),
-                        keyboardType: TextInputType.number,
-                        validator: _wholeNumber,
-                        onFieldSubmitted: (_) => _submit(),
-                      ),
-                      const SizedBox(height: ManisSpace.s2),
-                      Text(
-                        _isNew
-                            ? 'Use zero or more for the quantity and reorder level.'
-                            : 'Enter a quantity of zero or more.',
-                        style: text.bodySmall,
-                      ),
                     ],
-                  ),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(ManisSpace.s3),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            label('Item name'),
+                            TextFormField(
+                              key: const ValueKey('inventory_name_field'),
+                              controller: _name,
+                              autofocus: _isNew,
+                              decoration: InputDecoration(
+                                hintText: 'e.g. Nail files',
+                                hintStyle: text.bodyMedium?.copyWith(
+                                  color: c.inkMuted,
+                                ),
+                              ),
+                              textCapitalization: TextCapitalization.sentences,
+                              textInputAction: TextInputAction.next,
+                              validator: _required,
+                            ),
+                            const SizedBox(height: ManisSpace.s3),
+                            label('Quantity on hand'),
+                            TextFormField(
+                              key: const ValueKey('inventory_quantity_field'),
+                              controller: _quantity,
+                              autofocus: !_isNew,
+                              decoration: InputDecoration(
+                                hintText: '0',
+                                hintStyle: text.bodyMedium?.copyWith(
+                                  color: c.inkMuted,
+                                ),
+                              ),
+                              keyboardType: TextInputType.number,
+                              textInputAction: TextInputAction.next,
+                              validator: _wholeNumber,
+                            ),
+                            const SizedBox(height: ManisSpace.s3),
+                            label('Unit (bottles, pieces, etc.)'),
+                            TextFormField(
+                              key: const ValueKey('inventory_unit_field'),
+                              controller: _unit,
+                              decoration: InputDecoration(
+                                hintText: 'e.g. bottle, pack',
+                                hintStyle: text.bodyMedium?.copyWith(
+                                  color: c.inkMuted,
+                                ),
+                              ),
+                              textInputAction: TextInputAction.next,
+                              validator: _required,
+                            ),
+                            const SizedBox(height: ManisSpace.s3),
+                            label('Reorder level'),
+                            TextFormField(
+                              key: const ValueKey('inventory_reorder_field'),
+                              controller: _reorder,
+                              decoration: InputDecoration(
+                                hintText: '0',
+                                hintStyle: text.bodyMedium?.copyWith(
+                                  color: c.inkMuted,
+                                ),
+                              ),
+                              keyboardType: TextInputType.number,
+                              validator: _wholeNumber,
+                              onFieldSubmitted: (_) => _submit(),
+                            ),
+                            const SizedBox(height: ManisSpace.s2),
+                            Text(
+                              _isNew
+                                  ? 'Use zero or more for the quantity and reorder level.'
+                                  : 'Enter a quantity of zero or more.',
+                              style: text.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: ManisSpace.s3),
+                    FilledButton(
+                      onPressed: _submit,
+                      child: Text(_isNew ? 'Save item' : 'Save stock update'),
+                    ),
+                    const SizedBox(height: ManisSpace.s2),
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: ManisSpace.s3),
-              FilledButton(
-                onPressed: _submit,
-                child: Text(_isNew ? 'Save item' : 'Save stock update'),
-              ),
-              const SizedBox(height: ManisSpace.s2),
-              OutlinedButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-            ],
+            ),
           ),
         ),
       ),

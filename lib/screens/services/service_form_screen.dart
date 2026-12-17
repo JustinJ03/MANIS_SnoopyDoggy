@@ -1,9 +1,6 @@
-import 'dart:io';
-
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/manis_theme.dart';
@@ -12,9 +9,10 @@ import '../../providers/data_providers.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/readable.dart';
-import '../../widgets/status_label.dart';
 
 const maxNameLength = 60;
+const int kMinServiceDuration = 45;
+const List<String> kAllowedServiceTypes = ['Manicure', 'Pedicure'];
 
 /// Up to RM 9999.99, at most two decimals.
 final _pricePattern = RegExp(r'^\d{1,4}(\.\d{1,2})?$');
@@ -36,13 +34,12 @@ class _ServiceFormScreenState extends ConsumerState<ServiceFormScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _price = TextEditingController();
-  final _duration = TextEditingController(text: '$minDuration');
-  var _type = serviceTypes.first;
+  final _duration = TextEditingController(text: '$kMinServiceDuration');
+  var _type = kAllowedServiceTypes.first;
   var _active = true;
   var _saving = false;
   Service? _original;
   var _loaded = false;
-  String? _photoPath;
 
   @override
   void dispose() {
@@ -61,26 +58,10 @@ class _ServiceFormScreenState extends ConsumerState<ServiceFormScreen> {
     _name.text = s.name;
     _price.text = s.priceRm.toStringAsFixed(2);
     _duration.text = '${s.durationMax}';
-    _type = s.serviceType;
+    _type = kAllowedServiceTypes.contains(s.serviceType)
+        ? s.serviceType
+        : kAllowedServiceTypes.first;
     _active = s.isActive;
-  }
-
-  Future<void> _pickPhoto() async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final file = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1280,
-        maxHeight: 1280,
-        imageQuality: 75,
-      );
-      if (file != null && mounted) setState(() => _photoPath = file.path);
-    } catch (_) {
-      showSnack(
-        messenger,
-        "Couldn't open your photos. Allow photo access for MANIS in Settings.",
-      );
-    }
   }
 
   Future<void> _save() async {
@@ -178,7 +159,7 @@ class _ServiceFormScreenState extends ConsumerState<ServiceFormScreen> {
       builder: (c) => CupertinoActionSheet(
         title: const Text('Service type'),
         actions: [
-          for (final t in {...serviceTypes, _type})
+          for (final t in kAllowedServiceTypes)
             CupertinoActionSheetAction(
               isDefaultAction: t == _type,
               onPressed: () => Navigator.pop(c, t),
@@ -198,6 +179,9 @@ class _ServiceFormScreenState extends ConsumerState<ServiceFormScreen> {
     final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
     final isNew = widget.serviceId == null;
+    final effectiveMax = maxDuration < kMinServiceDuration
+        ? kMinServiceDuration
+        : maxDuration;
 
     return Form(
       key: _form,
@@ -323,15 +307,17 @@ class _ServiceFormScreenState extends ConsumerState<ServiceFormScreen> {
                   const SizedBox(height: ManisSpace.s3),
                   TextFormField(
                     controller: _duration,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Duration (minutes)',
-                      helperText: '$minDuration–$maxDuration minutes',
+                      helperText: '$kMinServiceDuration–$effectiveMax minutes',
                     ),
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final d = int.tryParse(v?.trim() ?? '');
-                      if (d == null || d < minDuration || d > maxDuration) {
-                        return 'Duration must be $minDuration–$maxDuration minutes.';
+                      if (d == null ||
+                          d < kMinServiceDuration ||
+                          d > effectiveMax) {
+                        return 'Duration must be $kMinServiceDuration–$effectiveMax minutes.';
                       }
                       return null;
                     },
@@ -360,61 +346,6 @@ class _ServiceFormScreenState extends ConsumerState<ServiceFormScreen> {
                 ),
                 value: _active,
                 onChanged: (v) => setState(() => _active = v),
-              ),
-            ),
-          ),
-          const SizedBox(height: ManisSpace.s3),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(ManisSpace.s3),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: ManisSpace.s2,
-                    runSpacing: ManisSpace.s1,
-                    children: [
-                      Text('Design photo', style: text.titleSmall),
-                      const StatusLabel('UI-only'),
-                    ],
-                  ),
-                  const SizedBox(height: ManisSpace.s1),
-                  Text(
-                    'Local preview only; photo upload to cloud storage is '
-                    'UI-only.',
-                    style: text.bodySmall,
-                  ),
-                  const SizedBox(height: ManisSpace.s2),
-                  if (_photoPath case final path?)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: ManisSpace.s2),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(ManisRadius.md),
-                        child: LayoutBuilder(
-                          builder: (context, box) => Image.file(
-                            File(path),
-                            width: double.infinity,
-                            height: 180,
-                            fit: BoxFit.cover,
-                            cacheWidth:
-                                (box.maxWidth *
-                                        MediaQuery.devicePixelRatioOf(context))
-                                    .round(),
-                            semanticLabel: 'Design photo preview',
-                          ),
-                        ),
-                      ),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: _pickPhoto,
-                    icon: const Icon(CupertinoIcons.photo_on_rectangle),
-                    label: Text(
-                      _photoPath == null ? 'Pick photo' : 'Change photo',
-                    ),
-                  ),
-                ],
               ),
             ),
           ),

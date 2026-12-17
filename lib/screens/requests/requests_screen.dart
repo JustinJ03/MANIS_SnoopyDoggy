@@ -12,6 +12,7 @@ import '../../widgets/async_view.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/readable.dart';
 import '../../widgets/status_label.dart';
+import '../schedule/slot_management.dart';
 
 enum _NoticeKind { confirmed, rejected }
 
@@ -117,16 +118,17 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
                   const SizedBox(height: ManisSpace.s2),
                   Semantics(
                     button: true,
-                    label: 'Create manual booking (UI-only)',
+                    label: 'Create manual booking',
                     child: Material(
                       color: c.blush,
                       borderRadius: BorderRadius.circular(15),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: () => showSnack(
-                          ScaffoldMessenger.of(context),
-                          'UI-only preview: customer bookings arrive via the '
-                          'WhatsApp assistant.',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                ManualBookingScreen(initialDay: todayMyt()),
+                          ),
                         ),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 48),

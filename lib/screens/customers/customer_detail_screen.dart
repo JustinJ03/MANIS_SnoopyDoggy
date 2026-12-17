@@ -1,11 +1,15 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/manis_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/customer.dart';
 import '../../models/enums.dart';
+import '../../models/sale.dart';
 import '../../providers/data_providers.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -82,12 +86,13 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
     final shape = present(c.profile.preferredNailShape);
     final notes = present(c.profile.treatmentNotes);
     final online = ref.watch(onlineProvider);
-    final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
 
     return Readable(
       builder: (context, insets) => PullToRefresh(
         onRefresh: () async {
-          ref.invalidate(customerHistoryProvider(c.customerId));
+          ref
+            ..invalidate(customerHistoryProvider(c.customerId))
+            ..invalidate(customerSalesProvider(c.customerId));
           return ref.refresh(customerProvider(c.customerId).future);
         },
         child: ListView(
@@ -178,7 +183,10 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
               ),
             ),
             const SizedBox(height: ManisSpace.s3),
-            _UiOnlyNailArtGalleryCard(largeText: largeText),
+            _ReceiptNailArtGalleryCard(
+              customerId: c.customerId,
+              bookings: bookings,
+            ),
             const SizedBox(height: ManisSpace.s4),
             Semantics(
               header: true,
@@ -215,35 +223,49 @@ class _CustomerDetailScreenState extends ConsumerState<CustomerDetailScreen> {
   }
 }
 
-class _UiOnlyNailArtGalleryCard extends StatelessWidget {
-  const _UiOnlyNailArtGalleryCard({required this.largeText});
-  final bool largeText;
+class _ReceiptPhotoItem {
+  const _ReceiptPhotoItem({
+    required this.imageUrl,
+    required this.serviceName,
+    required this.paidAt,
+    required this.saleId,
+  });
+
+  final String imageUrl;
+  final String serviceName;
+  final DateTime paidAt;
+  final String saleId;
+}
+
+class _ReceiptNailArtGalleryCard extends ConsumerWidget {
+  const _ReceiptNailArtGalleryCard({
+    required this.customerId,
+    required this.bookings,
+  });
+
+  final String customerId;
+  final List<Booking> bookings;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
+    final salesAsync = ref.watch(customerSalesProvider(customerId));
+    final bookingById = {
+      for (final b in bookings) b.appointment.appointmentId: b,
+    };
 
-    Widget sampleTile(String title, String subtitle, IconData icon) =>
-        Container(
-          padding: const EdgeInsets.all(ManisSpace.s3),
-          decoration: BoxDecoration(
-            color: colors.blushSoft,
-            borderRadius: BorderRadius.circular(ManisRadius.sm),
+    final photos = <_ReceiptPhotoItem>[
+      for (final s in salesAsync.value ?? const <Sale>[])
+        if (s.image != null && s.image!.trim().isNotEmpty)
+          _ReceiptPhotoItem(
+            imageUrl: s.image!.trim(),
+            serviceName:
+                bookingById[s.appointmentId]?.service.name ?? 'Nail Service',
+            paidAt: s.paidAt,
+            saleId: s.saleId,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: colors.action, size: 22),
-              const SizedBox(height: ManisSpace.s2),
-              Text(
-                title,
-                style: text.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              Text(subtitle, style: text.bodySmall),
-            ],
-          ),
-        );
+    ];
 
     return Card(
       child: Padding(
@@ -251,59 +273,199 @@ class _UiOnlyNailArtGalleryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: ManisSpace.s2,
-              runSpacing: ManisSpace.s1,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
                   'Nail-art gallery',
                   style: text.titleSmall?.copyWith(fontSize: 16),
                 ),
-                const StatusLabel('UI-only'),
+                if (photos.isNotEmpty)
+                  Text(
+                    '${photos.length} ${photos.length == 1 ? 'photo' : 'photos'}',
+                    style: text.bodySmall,
+                  ),
               ],
             ),
             const SizedBox(height: ManisSpace.s1),
-            Text(
-              'UI-only preview: customer nail-art photos are not backed by a '
-              'Supabase table yet.',
-              style: text.bodySmall,
-            ),
-            const SizedBox(height: ManisSpace.s2),
-            if (largeText) ...[
-              sampleTile(
-                'Gel Extension',
-                'Sample reference',
-                CupertinoIcons.sparkles,
+            if (salesAsync.isLoading && !salesAsync.hasValue)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: ManisSpace.s3),
+                child: Center(child: CupertinoActivityIndicator()),
+              )
+            else if (photos.isEmpty)
+              Text(
+                'No nail-art photos yet. Photos attached to completed '
+                'receipts will appear here.',
+                style: text.bodySmall,
+              )
+            else
+              SizedBox(
+                height: 150,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: photos.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: ManisSpace.s2),
+                  itemBuilder: (context, index) {
+                    final item = photos[index];
+                    final dateMyt = toMyt(item.paidAt);
+                    return Semantics(
+                      button: true,
+                      label: 'View ${item.serviceName} nail art photo',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(ManisRadius.sm),
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => _NailArtDetailDialog(item: item),
+                        ),
+                        child: SizedBox(
+                          width: 132,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    ManisRadius.sm,
+                                  ),
+                                  child: Image.network(
+                                    item.imageUrl,
+                                    width: 132,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Container(
+                                      color: colors.blushSoft,
+                                      alignment: Alignment.center,
+                                      child: Icon(
+                                        CupertinoIcons.photo,
+                                        color: colors.inkMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                item.serviceName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(formatDate(dateMyt), style: text.bodySmall),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
-              const SizedBox(height: ManisSpace.s2),
-              sampleTile(
-                'Classic manicure',
-                'Sample reference',
-                CupertinoIcons.photo,
-              ),
-            ] else
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NailArtDetailDialog extends StatefulWidget {
+  const _NailArtDetailDialog({required this.item});
+  final _ReceiptPhotoItem item;
+
+  @override
+  State<_NailArtDetailDialog> createState() => _NailArtDetailDialogState();
+}
+
+class _NailArtDetailDialogState extends State<_NailArtDetailDialog> {
+  var _saving = false;
+
+  Future<void> _saveImage() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _saving = true);
+    try {
+      final response = await http.get(Uri.parse(widget.item.imageUrl));
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
+      final fileName =
+          'MANIS_${widget.item.saleId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final dir = Directory.systemTemp;
+      final file = File('${dir.path}/$fileName');
+      await file.writeAsBytes(response.bodyBytes);
+      if (mounted) {
+        showSnack(messenger, 'Image saved (${file.path})');
+      }
+    } catch (_) {
+      if (mounted) {
+        showSnack(messenger, "Couldn't save image. Check your connection.");
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ManisColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final dateMyt = toMyt(widget.item.paidAt);
+
+    return Dialog(
+      backgroundColor: c.surfaceRaised,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(15),
+        side: BorderSide(color: c.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(ManisSpace.s3),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Row(
                 children: [
                   Expanded(
-                    child: sampleTile(
-                      'Gel Extension',
-                      'Sample reference',
-                      CupertinoIcons.sparkles,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.item.serviceName, style: text.titleSmall),
+                        Text(formatDate(dateMyt), style: text.bodySmall),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: ManisSpace.s2),
-                  Expanded(
-                    child: sampleTile(
-                      'Classic manicure',
-                      'Sample reference',
-                      CupertinoIcons.photo,
-                    ),
+                  IconButton(
+                    tooltip: 'Close',
+                    icon: const Icon(CupertinoIcons.xmark),
+                    onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
-          ],
+              const SizedBox(height: ManisSpace.s2),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(ManisRadius.md),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 360),
+                  child: InteractiveViewer(
+                    minScale: 1.0,
+                    maxScale: 4.0,
+                    child: Image.network(
+                      widget.item.imageUrl,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: ManisSpace.s3),
+              FilledButton.icon(
+                onPressed: _saving ? null : _saveImage,
+                icon: const Icon(CupertinoIcons.arrow_down_to_line),
+                label: Text(_saving ? 'Saving…' : 'Save image'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -623,36 +785,6 @@ class _CustomerEditScreenState extends State<CustomerEditScreen> {
                 ),
               ),
               const SizedBox(height: ManisSpace.s3),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(ManisSpace.s3),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: ManisSpace.s2,
-                        runSpacing: ManisSpace.s1,
-                        children: [
-                          Text(
-                            'Nail-art photos',
-                            style: text.titleSmall?.copyWith(fontSize: 16),
-                          ),
-                          const StatusLabel('UI-only'),
-                        ],
-                      ),
-                      const SizedBox(height: ManisSpace.s1),
-                      Text(
-                        'UI-only preview: photos from customer’s previous '
-                        'appointments are not persisted in Supabase.',
-                        style: text.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: ManisSpace.s3),
               FilledButton(onPressed: _save, child: const Text('Save changes')),
               const SizedBox(height: ManisSpace.s2),
               OutlinedButton(
@@ -691,6 +823,7 @@ class CustomerReceiptScreen extends ConsumerWidget {
     final paymentText = matchedSale?.paymentMethod != null
         ? 'Paid via ${matchedSale!.paymentMethod!.label}'
         : 'Booking status: ${booking.appointment.status.label}';
+    final photoUrl = matchedSale?.image?.trim();
 
     Widget detailRow(String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -836,8 +969,41 @@ class CustomerReceiptScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            // Product used and nail-art picture cards are omitted: past
-            // bookings have no stored product or photo data yet.
+            const SizedBox(height: ManisSpace.s3),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(ManisSpace.s3),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Nail-art picture',
+                      style: text.titleSmall?.copyWith(fontSize: 16),
+                    ),
+                    const SizedBox(height: ManisSpace.s2),
+                    if (photoUrl != null && photoUrl.isNotEmpty)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(ManisRadius.sm),
+                        child: Image.network(
+                          photoUrl,
+                          height: 200,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Text(
+                            'Unable to load photo.',
+                            style: text.bodySmall,
+                          ),
+                        ),
+                      )
+                    else
+                      Text(
+                        'No nail-art photo attached to this receipt.',
+                        style: text.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: ManisSpace.s4),
             FilledButton(
               onPressed: () => showSnack(

@@ -9,6 +9,7 @@ class Sale {
     required this.amountRm,
     required this.paymentMethod,
     required this.paidAt,
+    this.image,
   });
 
   final String saleId, appointmentId;
@@ -22,6 +23,9 @@ class Sale {
   /// UTC.
   final DateTime paidAt;
 
+  /// Public URL of the completed nail-art / receipt photo in Supabase Storage.
+  final String? image;
+
   Map<String, Object?> toJson() => {
     'saleId': saleId,
     'appointmentId': appointmentId,
@@ -29,6 +33,7 @@ class Sale {
     'amountRm': amountRm,
     'paymentMethod': paymentMethod?.name,
     'paidAt': paidAt.toUtc().toIso8601String(),
+    'image': image,
   };
 
   factory Sale.fromJson(Map<String, dynamic> j) => Sale(
@@ -40,6 +45,7 @@ class Sale {
         .where((m) => m.name == j['paymentMethod'])
         .firstOrNull,
     paidAt: DateTime.parse(j['paidAt'] as String),
+    image: j['image'] as String?,
   );
 }
 

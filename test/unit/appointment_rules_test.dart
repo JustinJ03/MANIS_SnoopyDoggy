@@ -170,19 +170,19 @@ void main() {
   });
 
   group('BR-03: service duration', () {
-    test('limits are 120 and 180 minutes', () {
-      expect(minDuration, 120);
+    test('limits are 45 and 180 minutes', () {
+      expect(minDuration, 45);
       expect(maxDuration, 180);
     });
 
-    test('every seeded service lasts 120 to 180 minutes', () {
+    test('every seeded service lasts 45 to 180 minutes', () {
       for (final s in seedServices()) {
         expect(s.durationMax, inInclusiveRange(minDuration, maxDuration));
       }
     });
 
-    test('Service types are Gel, Extensions and Nail art', () {
-      expect(serviceTypes, ['Gel', 'Extensions', 'Nail art']);
+    test('Service types are Manicure and Pedicure', () {
+      expect(serviceTypes, ['Manicure', 'Pedicure']);
     });
   });
 

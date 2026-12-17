@@ -343,15 +343,27 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                       ),
                       const SizedBox(height: ManisSpace.s2),
                       _FreeSlotsGroupCard(slots: visibleSlots, day: day),
-                      const SizedBox(height: ManisSpace.s3),
-                      FilledButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => SlotFormScreen(initialDay: day),
+                      if (isCalendar) ...[
+                        const SizedBox(height: ManisSpace.s3),
+                        FilledButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ManualBookingScreen(initialDay: day),
+                            ),
                           ),
+                          child: const Text('+ Manual booking'),
                         ),
-                        child: const Text('+ Add slot'),
-                      ),
+                        const SizedBox(height: ManisSpace.s2),
+                        FilledButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => SlotFormScreen(initialDay: day),
+                            ),
+                          ),
+                          child: const Text('+ Add slot'),
+                        ),
+                      ],
                     ],
                   );
                 },

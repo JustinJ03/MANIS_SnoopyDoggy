@@ -31,10 +31,9 @@ void main() {
       _sale('gone', 50),
     ], seedServices());
     expect(rows.map((r) => (r.name, r.amountRm, r.count)), [
-      ('Gel', 250.0, 4),
-      ('Extensions', 230.0, 2),
-      ('Nail art', 165.0, 2),
-      ('Other', 50.0, 1), // service no longer in the catalogue
+      ('Manicure', 575.0, 7),
+      ('Pedicure', 70.0, 1),
+      ('Other', 50.0, 1),
     ]);
   });
 
@@ -68,7 +67,7 @@ void main() {
     final csv = salesCsv([_sale('svc-1', 60), _sale('x', 10)], seedServices());
     expect(csv.split('\n'), [
       'Paid at (MYT),Service,Service type,Amount (RM),Payment method',
-      '2026-11-03 08:00,Gel Manicure,Gel,60.00,Cash',
+      '2026-11-03 08:00,Gel Manicure,Manicure,60.00,Cash',
       '2026-11-03 08:00,Other,Other,10.00,Cash', // service not in catalogue
       '',
     ]);
@@ -79,7 +78,7 @@ void main() {
       const Service(
         serviceId: 'c',
         name: 'Gel, French',
-        serviceType: 'Gel',
+        serviceType: 'Manicure',
         priceRm: 70,
         durationMax: 90,
         isActive: true,
@@ -87,7 +86,7 @@ void main() {
     ];
     expect(
       salesCsv([_sale('c', 70)], services).split('\n')[1],
-      '2026-11-03 08:00,"Gel, French",Gel,70.00,Cash',
+      '2026-11-03 08:00,"Gel, French",Manicure,70.00,Cash',
     );
   });
 
@@ -108,8 +107,10 @@ void main() {
     expect(find.text('Total expenses'), findsOneWidget);
     expect(find.text('Total net profit'), findsOneWidget);
     expect(find.text('By services'), findsOneWidget);
-    expect(find.text('Gel · 4'), findsOneWidget);
-    expect(find.text('RM 250.00'), findsOneWidget);
+    expect(find.text('Manicure · 6'), findsOneWidget);
+    expect(find.text('RM 500.00'), findsOneWidget);
+    expect(find.text('Pedicure · 1'), findsOneWidget);
+    expect(find.text('RM 70.00'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();

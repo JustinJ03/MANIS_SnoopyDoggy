@@ -1,6 +1,7 @@
 import 'package:flutter_application_1/core/utils/formatters.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_application_1/screens/schedule/schedule_screen.dart';
 
 import '../../helpers.dart';
 
@@ -76,7 +77,7 @@ void main() {
     expect(find.text('4 of 5 slots free'), findsOneWidget); // BR-01/BR-02
   });
 
-  testWidgets('List view: week of Confirmed bookings, Free slots, Add slot', (
+  testWidgets('List view: week of Confirmed bookings and Free slots', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -98,14 +99,10 @@ void main() {
       expect(find.text(status), findsNothing);
     }
     expect(find.text('Free slots'), findsOneWidget);
-    expect(find.text('Manage slots ›'), findsNothing); // calendar only (160:24)
-
-    final addBtn = find.widgetWithText(FilledButton, '+ Add slot');
-    await tester.ensureVisible(addBtn);
-    await tester.pumpAndSettle();
-    await tester.tap(addBtn);
-    await tester.pumpAndSettle();
-    expect(find.text('New free slot'), findsOneWidget);
+    // Calendar-only action controls stay hidden in List view.
+    expect(find.text('Manage slots ›'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '+ Manual booking'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '+ Add slot'), findsNothing);
   });
 
   testWidgets('Manage slots renders at 360 dp, 2x text; cards are buttons', (
@@ -144,9 +141,24 @@ void main() {
     (tester) async {
       await pumpApp(tester);
 
+      // Move to an empty day so there are no seeded bookings in the way.
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byTooltip('Next day'));
+        await tester.pumpAndSettle();
+      }
+
+      final scheduleScroll = find
+          .descendant(
+            of: find.byType(ScheduleScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first;
+
       // Add a custom free slot (flagged UI-only).
       final addBtn = find.widgetWithText(FilledButton, '+ Add slot');
-      await tester.ensureVisible(addBtn);
+      await tester.scrollUntilVisible(addBtn, 200, scrollable: scheduleScroll);
       await tester.pumpAndSettle();
       await tester.tap(addBtn);
       await tester.pumpAndSettle();
@@ -154,12 +166,22 @@ void main() {
       expect(find.text('New free slot'), findsOneWidget);
       expect(find.textContaining('UI-only'), findsWidgets);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Add slot'));
+      final saveSlotBtn = find.widgetWithText(FilledButton, 'Add slot');
+      await tester.ensureVisible(saveSlotBtn);
       await tester.pumpAndSettle();
+      await tester.tap(saveSlotBtn);
+      await tester.pumpAndSettle();
+
+      // Verify the Add slot screen closed.
+      expect(find.text('New free slot'), findsNothing);
 
       // Open Manage slots and inspect the slot details.
       final manageBtn = find.text('Manage slots ›');
-      await tester.ensureVisible(manageBtn);
+      await tester.scrollUntilVisible(
+        manageBtn,
+        200,
+        scrollable: scheduleScroll,
+      );
       await tester.pumpAndSettle();
       await tester.tap(manageBtn);
       await tester.pumpAndSettle();

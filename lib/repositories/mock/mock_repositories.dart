@@ -53,6 +53,45 @@ class MockAppointmentRepository implements AppointmentRepository {
   MockAppointmentRepository([List<Appointment>? items])
     : _items = List.of(items ?? seedAppointments());
   final List<Appointment> _items;
+  var _nextId = 100;
+
+  @override
+  Future<Appointment> createManualBooking({
+    required String customerId,
+    required String serviceId,
+    required DateTime startAt,
+    required DateTime endAt,
+  }) async {
+    await _wait();
+    final mytStart = startAt.toUtc().add(const Duration(hours: 8));
+    final mytDay = DateTime.utc(mytStart.year, mytStart.month, mytStart.day);
+    final active = [
+      for (final a in _items)
+        if (isSameMytDay(a.startAt, mytDay) && a.status.holdsSlot) a,
+    ];
+    if (active.length >= dailyCap) {
+      throw StateError('This day has reached the $dailyCap-booking daily cap.');
+    }
+    final overlaps = active.any(
+      (a) => startAt.isBefore(a.endAt) && endAt.isAfter(a.startAt),
+    );
+    if (overlaps) {
+      throw StateError('This time overlaps an existing booking.');
+    }
+    final created = Appointment(
+      appointmentId: 'appt-${_nextId++}',
+      customerId: customerId,
+      serviceId: serviceId,
+      startAt: startAt.toUtc(),
+      endAt: endAt.toUtc(),
+      createdAt: DateTime.now().toUtc(),
+      status: AppointmentStatus.confirmed,
+      depositStatus: DepositStatus.received,
+      bookingSource: 'Manual Booking',
+    );
+    _items.add(created);
+    return created;
+  }
 
   @override
   Future<List<Appointment>> forDay(DateTime mytDay) async {
@@ -120,6 +159,29 @@ class MockCustomerRepository implements CustomerRepository {
   MockCustomerRepository([List<Customer>? items])
     : _items = List.of(items ?? seedCustomers);
   final List<Customer> _items;
+  var _nextId = 100;
+
+  @override
+  Future<Customer> findOrCreate({
+    required String name,
+    required String whatsappPhone,
+  }) async {
+    await _wait();
+    final cleanName = name.trim();
+    final cleanPhone = whatsappPhone.trim();
+    if (cleanName.isEmpty) throw ArgumentError('Customer name is required.');
+    if (cleanPhone.isEmpty) throw ArgumentError('WhatsApp number is required.');
+    for (final c in _items) {
+      if (c.whatsappPhone.trim() == cleanPhone) return c;
+    }
+    final created = Customer(
+      customerId: 'cust-${_nextId++}',
+      whatsappPhone: cleanPhone,
+      name: cleanName,
+    );
+    _items.add(created);
+    return created;
+  }
 
   @override
   Future<List<Customer>> byIds(Set<String> customerIds) async {
@@ -183,9 +245,12 @@ class MockCustomerRepository implements CustomerRepository {
 }
 
 class MockSalesRepository implements SalesRepository {
-  MockSalesRepository([List<Sale>? items])
-    : _items = List.of(items ?? seedSales());
+  MockSalesRepository([List<Sale>? items, AppointmentRepository? appointments])
+    : _items = List.of(items ?? seedSales()),
+      _appointments = appointments;
+
   final List<Sale> _items;
+  final AppointmentRepository? _appointments;
   var _nextId = 100;
 
   @override
@@ -194,6 +259,20 @@ class MockSalesRepository implements SalesRepository {
     return [
       for (final s in _items)
         if (mytMonthOf(s.paidAt) == mytMonth) s,
+    ];
+  }
+
+  @override
+  Future<List<Sale>> forCustomer(String customerId) async {
+    await _wait();
+    final appts = _appointments;
+    if (appts == null) return const [];
+    final ids = {
+      for (final a in await appts.forCustomer(customerId)) a.appointmentId,
+    };
+    return [
+      for (final s in _items.reversed)
+        if (ids.contains(s.appointmentId)) s,
     ];
   }
 
