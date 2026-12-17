@@ -1,6 +1,6 @@
-import 'package:flutter_application_1/core/data/mock/seed.dart';
-import 'package:flutter_application_1/core/models/appointment.dart';
-import 'package:flutter_application_1/core/models/enums.dart';
+import 'package:flutter_application_1/repositories/mock/seed.dart';
+import 'package:flutter_application_1/models/appointment.dart';
+import 'package:flutter_application_1/models/enums.dart';
 import 'package:flutter_application_1/core/utils/formatters.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,13 +11,13 @@ Appointment appt(AppointmentStatus s) => Appointment(
   startAt: DateTime.utc(2026, 11, 19, 2),
   endAt: DateTime.utc(2026, 11, 19, 4),
   status: s,
-  depositStatus: DepositStatus.unpaid,
 );
 
 void main() {
   const p = AppointmentStatus.pending, c = AppointmentStatus.confirmed;
   const done = AppointmentStatus.completed, x = AppointmentStatus.cancelled;
   const cr = AppointmentStatus.cancellationRequested;
+  const rr = AppointmentStatus.rescheduleRequested;
 
   test('BR-07: only the allowed status changes', () {
     final allowed = {
@@ -26,8 +26,11 @@ void main() {
       (c, done),
       (c, x),
       (c, cr),
+      (c, rr),
       (cr, x),
       (cr, c),
+      (rr, x),
+      (rr, c),
     };
     for (final from in AppointmentStatus.values) {
       for (final to in AppointmentStatus.values) {
@@ -39,14 +42,36 @@ void main() {
       }
     }
     expect(() => appt(done).moveTo(x), throwsStateError);
-    final confirmed = appt(p).moveTo(c, depositStatus: DepositStatus.received);
+    final confirmed = appt(p).moveTo(c);
     expect(confirmed.status, c);
-    expect(confirmed.depositStatus, DepositStatus.received);
   });
 
-  test('BR-02: Pending and Confirmed count toward the 5-per-day cap', () {
+  test('a reschedule request moves to the requested time when confirmed', () {
+    final from = DateTime.utc(2026, 11, 22, 2),
+        to = DateTime.utc(2026, 11, 23, 10);
+    final request = Appointment(
+      appointmentId: 'a',
+      customerId: 'c',
+      serviceId: 's',
+      startAt: from,
+      endAt: from.add(const Duration(hours: 2)),
+      status: rr,
+      requestedStartAt: to,
+      requestedEndAt: to.add(const Duration(hours: 2)),
+    );
+    final moved = request.rescheduled();
+    expect(
+      (moved.status, moved.startAt, moved.requestedStartAt),
+      (c, to, null),
+    );
+    final kept = request.moveTo(c);
+    expect((kept.startAt, kept.requestedStartAt), (from, null));
+    expect(() => appt(c).rescheduled(), throwsStateError);
+  });
+
+  test('BR-02: every booking but a cancelled one counts toward the cap', () {
     expect(freeSlots([]), 5);
-    expect(freeSlots([appt(p), appt(c), appt(x), appt(done)]), 3);
+    expect(freeSlots([appt(p), appt(c), appt(x), appt(done)]), 2);
     expect(freeSlots(List.filled(6, appt(c))), 0);
   });
 
@@ -73,15 +98,6 @@ void main() {
     expect(today.every((a) => a.startAt.isUtc), isTrue);
   });
 
-  test('confirming marks the deposit received by default', () {
-    expect(
-      appt(AppointmentStatus.pending)
-          .moveTo(AppointmentStatus.confirmed)
-          .depositStatus,
-      DepositStatus.received,
-    );
-  });
-
   test('appointment_status values parse case-insensitively', () {
     expect(AppointmentStatus.parse('Confirmed'), AppointmentStatus.confirmed);
     expect(AppointmentStatus.parse('completed'), AppointmentStatus.completed);
@@ -94,15 +110,5 @@ void main() {
     ]) {
       expect(AppointmentStatus.parse(raw), cr, reason: raw);
     }
-  });
-
-  test('deposit status derives from deposit_proofs.status', () {
-    expect(DepositStatus.fromProofStatus(null), DepositStatus.unpaid);
-    expect(DepositStatus.fromProofStatus('rejected'), DepositStatus.unpaid);
-    expect(
-      DepositStatus.fromProofStatus('pending'),
-      DepositStatus.proofUploaded,
-    );
-    expect(DepositStatus.fromProofStatus('Approved'), DepositStatus.received);
   });
 }

@@ -80,4 +80,39 @@ DateTime mytMonthOf(DateTime utc) {
   return DateTime.utc(d.year, d.month);
 }
 
+const _fullDays = [
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+  'SUNDAY',
+];
+
+const _dayInitials = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/// Single-letter weekday initial ("M", "T", "W", ...) for the 5-day strip.
+String weekdayInitial(DateTime mytDay) => _dayInitials[mytDay.weekday - 1];
+
+/// Monday (UTC midnight) of the ISO week containing [mytDay].
+DateTime mondayOfWeek(DateTime mytDay) =>
+    DateTime.utc(mytDay.year, mytDay.month, mytDay.day - (mytDay.weekday - 1));
+
+/// "16–22 November 2026" (or "28 Nov – 4 Dec 2026" across months).
+String formatWeekRange(DateTime mondayMyt) {
+  final sunday = mondayMyt.add(const Duration(days: 6));
+  if (mondayMyt.month == sunday.month && mondayMyt.year == sunday.year) {
+    return '${mondayMyt.day}–${sunday.day} '
+        '${_monthNames[mondayMyt.month - 1]} ${mondayMyt.year}';
+  }
+  return '${mondayMyt.day} ${_months[mondayMyt.month - 1]} – '
+      '${sunday.day} ${_months[sunday.month - 1]} ${sunday.year}';
+}
+
+/// "SATURDAY / 21 NOVEMBER 2026" for Appointment Detail eyebrow headers.
+String formatEyebrowDate(DateTime mytDay) =>
+    '${_fullDays[mytDay.weekday - 1]} / ${mytDay.day} '
+    '${_monthNames[mytDay.month - 1].toUpperCase()} ${mytDay.year}';
+
 String formatRm(num amount) => 'RM ${amount.toStringAsFixed(2)}';

@@ -41,11 +41,19 @@ flutter run
    {
      "SUPABASE_URL": "https://your-project.supabase.co",
      "SUPABASE_PUBLISHABLE_KEY": "your-publishable-key",
-     "CHATBOT_URL": "http://localhost:8080"
+     "CHATBOT_URL": "http://127.0.0.1:8000",
+     "CLOUDINARY_CLOUD_NAME": "your-cloud-name",
+     "CLOUDINARY_UPLOAD_PRESET": "your-unsigned-preset"
    }
    ```
    *(Omit `CHATBOT_URL` if you want mock bot logs/FAQs while testing Supabase login.)*
-2. Run the app with `--dart-define-from-file`:
+   *(The Cloudinary keys let the owner attach a nail result photo at Mark Completed. Create an **unsigned**
+   upload preset in Cloudinary → Settings → Upload. Without them, completing works but the photo button
+   explains that photo upload isn't set up. Photos are saved in `designs`, linked by `sale_id`.)*
+2. Run `supabase/migrations/20261217120000_manis_rules.sql` once in the Supabase SQL editor. It adds the
+   service, booking-source and no-overlap rules (BR-03) and the reschedule request columns. If existing
+   rows break a rule, it lists them and changes nothing.
+3. Run the app with `--dart-define-from-file`:
    ```bash
    flutter run --dart-define-from-file=env.json
    ```
@@ -98,7 +106,14 @@ flutter build apk --release --dart-define-from-file=env.json
 ## Project Structure
 
 ```text
-├── lib/                 # Flutter owner app (screens, theme, models, state)
+├── lib/                 # Flutter owner app, laid out per SDS 3.1:
+│   ├── core/            #   app, router, theme, formatters
+│   ├── models/          #   data classes (Appointment, Customer, Sale, ...)
+│   ├── repositories/    #   repository interfaces, Supabase and mock versions
+│   ├── services/        #   offline cache, connectivity, chatbot and Shelf API clients
+│   ├── providers/       #   Riverpod providers and auth state
+│   ├── screens/         #   one folder per screen (UI-01 to UI-10)
+│   └── widgets/         #   shared widgets and the adaptive shell
 ├── test/                # Flutter unit & widget tests
 ├── server/              # Dart Shelf backend API, Dockerfile, and server tests
 ├── ngrok/               # ngrok HTTPS tunnel config for local development

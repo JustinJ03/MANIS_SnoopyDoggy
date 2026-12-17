@@ -1,7 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter_application_1/app/app.dart';
-import 'package:flutter_application_1/core/data/mock/mock_repositories.dart';
-import 'package:flutter_application_1/core/data/repositories.dart';
+import 'package:flutter_application_1/core/app.dart';
+import 'package:flutter_application_1/repositories/mock/mock_repositories.dart';
+import 'package:flutter_application_1/services/offline.dart';
+import 'package:flutter_application_1/services/chatbot_client.dart';
+import 'package:flutter_application_1/services/cloudinary.dart';
+import 'package:flutter_application_1/providers/data_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +20,7 @@ Future<void> pumpApp(
   double textScale = 1,
   EdgeInsets viewPadding = EdgeInsets.zero,
   List<Override> overrides = const [],
+  Stream<bool> connectivity = const Stream.empty(),
 }) async {
   mockLatency = Duration.zero;
   tester.view.physicalSize = size;
@@ -32,11 +38,23 @@ Future<void> pumpApp(
         authRepositoryProvider.overrideWithValue(
           MockAuthRepository(signedIn: signedIn),
         ),
+        // No connectivity plugin in tests; stay online unless a test says so.
+        connectivityProvider.overrideWithValue(connectivity),
+        // Picked photo paths in tests are fake.
+        readPhotoBytesProvider.overrideWithValue(
+          (_) async => Uint8List.fromList([1, 2, 3]),
+        ),
         ...overrides,
       ],
       child: const ManisApp(),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+/// From the Welcome screen, opens Login.
+Future<void> openLogin(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
   await tester.pumpAndSettle();
 }
 
@@ -65,3 +83,67 @@ Finder cardOf(String text) =>
 
 Finder inCard(String cardText, Finder matching) =>
     find.descendant(of: cardOf(cardText), matching: matching);
+
+/// 120 stored messages; returns only the newest [limit] like the API.
+class FakeBotAdmin implements BotAdminRepository {
+  final limits = <int>[];
+  final _faqs = <FaqEntry>[];
+  var _nextFaqId = 1;
+
+  @override
+  Future<List<ChatMessageLog>> fetchLogs({int limit = logPageSize}) async {
+    limits.add(limit);
+    return [
+      for (var i = 0; i < limit && i < 120; i++)
+        ChatMessageLog(
+          messageId: 'm$i',
+          customerId: 'cus-1',
+          sender: i.isEven ? MessageSender.customer : MessageSender.bot,
+          content: 'Message $i',
+          createdAt: DateTime.utc(2026, 12, 6).subtract(Duration(minutes: i)),
+        ),
+    ];
+  }
+
+  @override
+  Future<List<FaqEntry>> fetchFaqs() async => List.unmodifiable(_faqs);
+
+  @override
+  Future<void> setMessageFeedback(String id, ReplyVerdict f) async {}
+
+  @override
+  Future<FaqEntry> saveFaq({
+    String? id,
+    required String question,
+    required String answer,
+  }) async {
+    if (id == null) {
+      final entry = FaqEntry(
+        id: 'faq-${_nextFaqId++}',
+        question: question,
+        answer: answer,
+        updatedAt: DateTime.utc(2026, 12, 6),
+      );
+      _faqs.insert(0, entry);
+      return entry;
+    }
+    final idx = _faqs.indexWhere((f) => f.id == id);
+    final updated = FaqEntry(
+      id: id,
+      question: question,
+      answer: answer,
+      updatedAt: DateTime.utc(2026, 12, 6),
+    );
+    if (idx >= 0) {
+      _faqs[idx] = updated;
+    } else {
+      _faqs.insert(0, updated);
+    }
+    return updated;
+  }
+
+  @override
+  Future<void> deleteFaq(String id) async {
+    _faqs.removeWhere((f) => f.id == id);
+  }
+}

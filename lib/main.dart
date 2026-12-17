@@ -1,13 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'app/app.dart';
-import 'core/data/repositories.dart';
-import 'core/data/shelf_api_client.dart';
-import 'core/data/supabase_repositories.dart';
-import 'features/auth/supabase_auth_repository.dart';
-import 'features/chatbot/chatbot_client.dart';
+import 'core/app.dart';
+import 'services/offline.dart';
+import 'providers/data_providers.dart';
+import 'services/shelf_api_client.dart';
+import 'repositories/supabase_repositories.dart';
+import 'repositories/supabase_auth_repository.dart';
+import 'services/chatbot_client.dart';
+import 'services/cloudinary.dart';
 
 // Set via `flutter run --dart-define-from-file=env.json` (gitignored).
 // Without them the app runs on the mock repositories.
@@ -17,6 +20,8 @@ const _apiUrl = String.fromEnvironment('API_URL');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Cached lists and queued stock edits survive restarts (NFR-SUS-03).
+  final prefs = await SharedPreferences.getInstance();
   const useSupabase = _supabaseUrl != '' && _supabaseKey != '';
   if (useSupabase) {
     await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseKey);
@@ -24,6 +29,7 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [
+        localStoreProvider.overrideWithValue(LocalStore(prefs)),
         if (useSupabase) ...[
           usingMockDataProvider.overrideWithValue(false),
           authRepositoryProvider.overrideWithValue(
@@ -41,6 +47,13 @@ Future<void> main() async {
           salesRepositoryProvider.overrideWithValue(
             SupabaseSalesRepository(Supabase.instance.client),
           ),
+          customerMessageRepositoryProvider.overrideWithValue(
+            SupabaseCustomerMessageRepository(Supabase.instance.client),
+          ),
+          designRepositoryProvider.overrideWithValue(
+            SupabaseDesignRepository(Supabase.instance.client),
+          ),
+          photoUploaderProvider.overrideWithValue(CloudinaryUploader()),
           appointmentsRealtimeProvider.overrideWith(
             (ref) => ref.watch(
               supabaseAppointmentsRealtimeProvider(Supabase.instance.client),
