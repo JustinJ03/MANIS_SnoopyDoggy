@@ -90,7 +90,8 @@ class FaqEntry {
       );
 
   factory FaqEntry.fromJson(Map<String, dynamic> json) => FaqEntry(
-    id: json['id'].toString(),
+    // Supabase calls the key `faq_id`; the HTTP API still sends `id`.
+    id: (json['faq_id'] ?? json['id']).toString(),
     question: (json['question'] ?? '').toString(),
     answer: (json['answer'] ?? '').toString(),
     updatedAt: DateTime.tryParse((json['updated_at'] ?? '').toString()),

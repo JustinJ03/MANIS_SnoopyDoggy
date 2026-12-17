@@ -5,18 +5,13 @@ import 'package:flutter_application_1/models/enums.dart';
 import 'package:flutter_application_1/models/service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Appointment _appt(
-  AppointmentStatus status, {
-  DepositStatus deposit = DepositStatus.unpaid,
-  String? designId,
-}) => Appointment(
+Appointment _appt(AppointmentStatus status, {String? designId}) => Appointment(
   appointmentId: 'apt-test',
   customerId: 'cus-test',
   serviceId: 'svc-test',
   startAt: DateTime.utc(2026, 11, 19, 2),
   endAt: DateTime.utc(2026, 11, 19, 4),
   status: status,
-  depositStatus: deposit,
 );
 
 void main() {
@@ -37,6 +32,16 @@ void main() {
       expect(cancelled.holdsSlot, isFalse);
     });
 
+    test('a completed visit still used its slot; a cancelled one did not', () {
+      expect(completed.usesSlot, isTrue);
+      expect(pending.usesSlot, isTrue);
+      expect(confirmed.usesSlot, isTrue);
+      expect(cancelled.usesSlot, isFalse);
+      expect(freeSlots([_appt(completed)]), dailyCap - 1);
+      expect(freeSlots([_appt(confirmed), _appt(completed)]), dailyCap - 2);
+      expect(freeSlots([_appt(cancelled)]), dailyCap);
+    });
+
     test('free slots drop by one for every held appointment', () {
       for (var held = 0; held <= dailyCap; held++) {
         final day = List.generate(held, (_) => _appt(confirmed));
@@ -48,12 +53,12 @@ void main() {
       expect(freeSlots(List.generate(9, (_) => _appt(pending))), 0);
     });
 
-    test('Completed and Cancelled nevcer reduce free slots', () {
+    test('Completed visits use slots; Cancelled ones never do', () {
       final day = [
         ...List.generate(3, (_) => _appt(completed)),
         ...List.generate(3, (_) => _appt(cancelled)),
       ];
-      expect(freeSlots(day), dailyCap);
+      expect(freeSlots(day), dailyCap - 3);
     });
   });
 
@@ -117,14 +122,6 @@ void main() {
       expect(after.endAt, before.endAt);
     });
 
-    test('keeps the deposit status unless a new one is given', () {
-      final kept = _appt(pending).moveTo(confirmed);
-      expect(kept.depositStatus, DepositStatus.received);
-      final changed = _appt(pending)
-          .moveTo(confirmed, depositStatus: DepositStatus.received);
-      expect(changed.depositStatus, DepositStatus.received);
-    });
-
     test('returns a new object and leaves the original unchanged', () {
       final before = _appt(pending);
       final after = before.moveTo(cancelled);
@@ -145,11 +142,6 @@ void main() {
       ]);
     });
 
-    test('deposit status labels', () {
-      expect(DepositStatus.unpaid.label, 'Deposit unpaid');
-      expect(DepositStatus.received.label, 'Deposit received');
-    });
-
     test('Stock level labels', () {
       expect(StockLevel.inStock.label, 'In stock');
       expect(StockLevel.low.label, 'Low stock');
@@ -161,10 +153,9 @@ void main() {
       () {
         final labels = {
           ...AppointmentStatus.values.map((s) => s.label),
-          ...DepositStatus.values.map((s) => s.label),
           ...StockLevel.values.map((s) => s.label),
         };
-        expect(labels.length, 12);
+        expect(labels.length, 9);
       },
     );
   });

@@ -67,7 +67,12 @@ void main() {
     await goTab(tester, 'Requests');
     await decide(tester, 'Tan Mei Ling', 'Accept');
     expect(find.text('Tan Mei Ling'), findsNothing);
-    expect(find.text("Accepted Tan Mei Ling's booking."), findsOneWidget);
+    expect(
+      find.text(
+        "Accepted Tan Mei Ling's booking. Customer notified on WhatsApp.",
+      ),
+      findsOneWidget,
+    );
 
     await goTab(tester, 'Schedule');
     expect(inCard('Tan Mei Ling', find.text('Confirmed')), findsOneWidget);
@@ -116,7 +121,9 @@ void main() {
     expect(find.text('Aina Sofea'), findsNothing);
     expect(find.text('Cancellation confirmed'), findsOneWidget);
     expect(
-      find.text("Cancelled Aina Sofea's booking. Slot freed."),
+      find.text(
+        "Cancelled Aina Sofea's booking. Slot freed. Customer notified on WhatsApp.",
+      ),
       findsOneWidget,
     );
   });
@@ -159,7 +166,12 @@ void main() {
     await decide(tester, 'Nurul Izzah', 'Confirm Reschedule');
     expect(find.text('Nurul Izzah'), findsNothing);
     expect(find.text('Nurul Izzah’s booking is rescheduled'), findsOneWidget);
-    expect(find.text("Rescheduled Nurul Izzah's booking."), findsOneWidget);
+    expect(
+      find.text(
+        "Rescheduled Nurul Izzah's booking. Customer notified on WhatsApp.",
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('rejecting a reschedule keeps the booking time', (tester) async {
@@ -169,7 +181,9 @@ void main() {
     expect(find.text('Nurul Izzah'), findsNothing);
     expect(find.text('Reschedule rejected'), findsOneWidget);
     expect(
-      find.text("Rejected Nurul Izzah's reschedule. Booking unchanged."),
+      find.text(
+        "Rejected Nurul Izzah's reschedule. Booking unchanged. Customer notified on WhatsApp.",
+      ),
       findsOneWidget,
     );
   });

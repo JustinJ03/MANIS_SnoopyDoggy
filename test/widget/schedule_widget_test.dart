@@ -52,12 +52,11 @@ void main() {
       expect(inCard('Priya Raj', find.text('Cancelled')), findsOneWidget);
     });
 
-    testWidgets('BR-02: yesterday holds no slots, so all five are free', (
-      tester,
-    ) async {
+    testWidgets('BR-02: yesterday\'s completed visit used a slot; the '
+        'cancelled one did not', (tester) async {
       await pumpApp(tester);
       await _previous(tester);
-      expect(find.text('5 of 5 slots free'), findsOneWidget);
+      expect(find.text('4 of 5 slots free'), findsOneWidget);
     });
 
     testWidgets(

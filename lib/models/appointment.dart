@@ -12,7 +12,6 @@ class Appointment {
     required this.startAt,
     required this.endAt,
     required this.status,
-    required this.depositStatus,
     this.bookingSource = 'WhatsApp',
     this.createdAt,
     this.requestedStartAt,
@@ -32,15 +31,12 @@ class Appointment {
   /// Origin of the booking (`WhatsApp` or `Manual Booking`).
   final String bookingSource;
 
-  /// Not a column: derived from the status and any `deposit_proofs` row whose
-  /// `booking_id` is this appointment.
-  final DepositStatus depositStatus;
-
   /// The new time a customer asked for ([AppointmentStatus.rescheduleRequested]),
-  /// UTC. Not a column yet: mock data only until backend #47.
+  /// UTC: `requested_start_at` / `requested_end_at`.
   final DateTime? requestedStartAt, requestedEndAt;
 
-  /// On-device cache format (NFR-SUS-03), not the API's.
+  /// On-device cache format (NFR-SUS-03), not the API's. Older caches also
+  /// hold `deposit_status`, which is ignored.
   Map<String, Object?> toJson() => {
     'appointment_id': appointmentId,
     'customer_id': customerId,
@@ -49,8 +45,9 @@ class Appointment {
     'end_at': endAt.toIso8601String(),
     'created_at': createdAt?.toIso8601String(),
     'status': status.name,
-    'deposit_status': depositStatus.name,
     'booking_source': bookingSource,
+    'requested_start_at': requestedStartAt?.toIso8601String(),
+    'requested_end_at': requestedEndAt?.toIso8601String(),
   };
 
   factory Appointment.fromJson(Map<String, dynamic> j) => Appointment(
@@ -64,14 +61,17 @@ class Appointment {
       _ => null,
     },
     status: AppointmentStatus.values.byName(j['status'] as String),
-    depositStatus: DepositStatus.values.byName(j['deposit_status'] as String),
     bookingSource: (j['booking_source'] as String?) ?? 'WhatsApp',
+    requestedStartAt: _time(j['requested_start_at']),
+    requestedEndAt: _time(j['requested_end_at']),
   );
 
+  static DateTime? _time(Object? raw) =>
+      raw is String ? DateTime.tryParse(raw)?.toUtc() : null;
+
   /// The only way to change status, so BR-07 is enforced in one place.
-  /// Confirming marks the deposit received unless [depositStatus] says otherwise.
   /// Leaving a reschedule request drops the requested time.
-  Appointment moveTo(AppointmentStatus next, {DepositStatus? depositStatus}) {
+  Appointment moveTo(AppointmentStatus next) {
     if (!status.canMoveTo(next)) {
       throw StateError('Cannot change ${status.label} to ${next.label}.');
     }
@@ -85,11 +85,6 @@ class Appointment {
       createdAt: createdAt,
       status: next,
       bookingSource: bookingSource,
-      depositStatus:
-          depositStatus ??
-          (next == AppointmentStatus.confirmed
-              ? DepositStatus.received
-              : this.depositStatus),
       requestedStartAt: keepRequest ? requestedStartAt : null,
       requestedEndAt: keepRequest ? requestedEndAt : null,
     );
@@ -113,11 +108,12 @@ class Appointment {
       endAt: end,
       createdAt: createdAt,
       status: AppointmentStatus.confirmed,
-      depositStatus: depositStatus,
+      bookingSource: bookingSource,
     );
   }
 }
 
-/// Free slots for one day's appointments (BR-02: Pending and Confirmed count).
+/// Free slots for one day's appointments (BR-01/BR-02): every booking that
+/// isn't cancelled counts, including completed visits.
 int freeSlots(Iterable<Appointment> day) =>
-    (dailyCap - day.where((a) => a.status.holdsSlot).length).clamp(0, dailyCap);
+    (dailyCap - day.where((a) => a.status.usesSlot).length).clamp(0, dailyCap);

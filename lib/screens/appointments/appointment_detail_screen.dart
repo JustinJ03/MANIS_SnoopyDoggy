@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -5,13 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/manis_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../models/customer_message.dart';
 import '../../models/enums.dart';
 import '../../models/sale.dart';
 import '../../providers/data_providers.dart';
+import '../../services/cloudinary.dart';
+import '../../services/customer_notice.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/readable.dart';
@@ -37,8 +40,9 @@ class _AppointmentDetailScreenState
   PaymentMethod? _selectedMethod;
   String? _paymentError;
   String? _amountError;
+  String? _productError;
   TextEditingController? _amountController;
-  // Product fields and the photo stay on-device: no backend columns yet.
+  // With a photo, these are saved in `designs` with it (FR-11).
   final _brandController = TextEditingController();
   final _colourController = TextEditingController();
   final _addOnController = TextEditingController();
@@ -82,23 +86,32 @@ class _AppointmentDetailScreenState
     }
   }
 
-  Future<String?> _uploadProofPhoto(String appointmentId) async {
+  void _onPhotoTap() {
+    if (_proofPhotoPath != null) {
+      setState(() => _proofPhotoPath = null);
+    } else if (ref.read(photoUploaderProvider).isConfigured) {
+      _pickProofPhoto();
+    } else {
+      showSnack(
+        ScaffoldMessenger.of(context),
+        "Photo upload isn't set up yet: add the Cloudinary keys to env.json. "
+        'You can still complete the booking.',
+      );
+    }
+  }
+
+  /// The attached photo with what was used, or null without a photo.
+  Future<NailPhoto?> _nailPhoto(Booking b) async {
     final path = _proofPhotoPath;
-    if (path == null || ref.read(usingMockDataProvider)) return null;
-    final bytes = await File(path).readAsBytes();
+    if (path == null) return null;
     final ext = path.split('.').last.toLowerCase();
-    final objectPath =
-        'receipts/$appointmentId-${DateTime.now().millisecondsSinceEpoch}.$ext';
-    final storage = Supabase.instance.client.storage.from('nails image');
-    await storage.uploadBinary(
-      objectPath,
-      bytes,
-      fileOptions: FileOptions(
-        contentType: ext == 'png' ? 'image/png' : 'image/jpeg',
-        upsert: false,
-      ),
+    return NailPhoto(
+      bytes: await ref.read(readPhotoBytesProvider)(path),
+      fileName: '${b.appointment.appointmentId}.$ext',
+      gelPolishUsed: _brandController.text.trim(),
+      colourCode: _colourController.text.trim(),
+      addOn: present(_addOnController.text),
     );
-    return storage.getPublicUrl(objectPath);
   }
 
   Future<void> _save(Booking b, Future<String?> Function() action) async {
@@ -142,26 +155,34 @@ class _AppointmentDetailScreenState
       });
       return;
     }
+    // `designs` needs both for a photo.
+    final missingProducts =
+        _proofPhotoPath != null &&
+        (_brandController.text.trim().isEmpty ||
+            _colourController.text.trim().isEmpty);
     setState(() {
       _amountError = null;
       _paymentError = null;
+      _productError = missingProducts
+          ? 'Needed to save the photo. Or remove the photo.'
+          : null;
     });
+    if (missingProducts) return;
     await _save(b, () async {
-      final uploadedUrl = await _uploadProofPhoto(b.appointment.appointmentId);
-      final sale = await completeBooking(
+      final visit = await completeBooking(
         ref,
         b,
         method,
         amountRm: parsedAmount,
-        imageUrl: uploadedUrl,
+        photo: await _nailPhoto(b),
       );
       if (mounted) {
         setState(() {
-          _recordedSale = sale;
+          _recordedSale = visit.sale;
           _recordedBooking = b;
         });
       }
-      return null;
+      return visit.photoProblem;
     });
   }
 
@@ -173,7 +194,9 @@ class _AppointmentDetailScreenState
       confirmLabel: 'Cancel appointment',
       destructive: true,
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final messages = ref.read(customerMessageRepositoryProvider);
     await _save(b, () async {
       final updated = await ref
           .read(appointmentRepositoryProvider)
@@ -182,7 +205,16 @@ class _AppointmentDetailScreenState
             AppointmentStatus.cancelled,
           );
       invalidateBookings(ref, updated);
-      return 'Booking cancelled.';
+      unawaited(
+        notifyCustomer(
+          messenger: messenger,
+          repo: messages,
+          appointmentId: updated.appointmentId,
+          event: CustomerMessageEvent.cancelled,
+          done: 'Booking cancelled',
+        ),
+      );
+      return null;
     });
   }
 
@@ -270,7 +302,6 @@ class _AppointmentDetailScreenState
                           runSpacing: ManisSpace.s2,
                           children: [
                             StatusLabel.appointment(a.status),
-                            StatusLabel.deposit(a.depositStatus),
                             if (shape != null) StatusLabel('Shape: $shape'),
                           ],
                         ),
@@ -319,13 +350,6 @@ class _AppointmentDetailScreenState
                           ),
                         ),
                         const Divider(height: ManisSpace.s4),
-                        metaRow(
-                          'Deposit',
-                          a.depositStatus == DepositStatus.received
-                              ? 'RM 15.00 · Touch ’n Go'
-                              : a.depositStatus.label,
-                        ),
-                        const SizedBox(height: 10),
                         metaRow('Booked through', a.bookingSource),
                         const SizedBox(height: 10),
                         metaRow(
@@ -420,16 +444,26 @@ class _AppointmentDetailScreenState
                             key: const ValueKey('pos_gel_brand_field'),
                             controller: _brandController,
                             textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               hintText: 'e.g. Sephora',
+                              errorText:
+                                  _productError != null &&
+                                      _brandController.text.trim().isEmpty
+                                  ? _productError
+                                  : null,
                             ),
                           ),
                           fieldLabel('Colour code'),
                           TextFormField(
                             key: const ValueKey('pos_colour_code_field'),
                             controller: _colourController,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               hintText: 'e.g. #FFFFFF',
+                              errorText:
+                                  _productError != null &&
+                                      _colourController.text.trim().isEmpty
+                                  ? _productError
+                                  : null,
                             ),
                           ),
                           fieldLabel('Add-on (optional)'),
@@ -583,12 +617,7 @@ class _AppointmentDetailScreenState
                               ),
                               clipBehavior: Clip.antiAlias,
                               child: InkWell(
-                                onTap: !enabled
-                                    ? null
-                                    : _proofPhotoPath != null
-                                    ? () =>
-                                          setState(() => _proofPhotoPath = null)
-                                    : _pickProofPhoto,
+                                onTap: enabled ? _onPhotoTap : null,
                                 child: ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     minHeight: 48,
@@ -697,7 +726,7 @@ class _SaleRecordedView extends StatelessWidget {
     final c = ManisColors.of(context);
     final text = Theme.of(context).textTheme;
     final isCash = sale.paymentMethod == PaymentMethod.cash;
-    final remoteImage = present(sale.image);
+    final remoteImage = present(sale.imageUrl);
     final hasImage = remoteImage != null || localPhotoPath != null;
     final products = [
       if (gelBrand != null) ('Gel Polish Used', gelBrand!),
@@ -807,19 +836,20 @@ class _SaleRecordedView extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (remoteImage != null)
+                      // The copy on this phone: no download needed.
+                      if (localPhotoPath case final path?)
+                        _NailPhoto(path: path, height: 146)
+                      else
                         ClipRRect(
                           borderRadius: BorderRadius.circular(10),
                           child: Image.network(
-                            remoteImage,
+                            remoteImage!,
                             height: 146,
                             width: double.infinity,
                             fit: BoxFit.cover,
                             semanticLabel: 'Nail result photo',
                           ),
-                        )
-                      else
-                        _NailPhoto(path: localPhotoPath!, height: 146),
+                        ),
                       const SizedBox(height: 6),
                       Text(booking.service.name, style: text.labelMedium),
                     ],

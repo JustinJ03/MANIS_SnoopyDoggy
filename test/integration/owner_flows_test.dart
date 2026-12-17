@@ -17,9 +17,8 @@ class _FailingAppointments extends MockAppointmentRepository {
   @override
   Future<Appointment> changeStatus(
     String appointmentId,
-    AppointmentStatus next, {
-    DepositStatus? depositStatus,
-  }) async => throw Exception('network down');
+    AppointmentStatus next,
+  ) async => throw Exception('network down');
 }
 
 Future<void> _logIn(WidgetTester tester) async {
@@ -59,7 +58,12 @@ void main() {
 
     await goTab(tester, 'Requests');
     await _confirm(tester, 'Tan Mei Ling');
-    expect(find.text("Accepted Tan Mei Ling's booking."), findsOneWidget);
+    expect(
+      find.text(
+        "Accepted Tan Mei Ling's booking. Customer notified on WhatsApp.",
+      ),
+      findsOneWidget,
+    );
 
     await goTab(tester, 'Schedule');
     expect(inCard('Tan Mei Ling', find.text('Confirmed')), findsOneWidget);
@@ -81,7 +85,9 @@ void main() {
     await goTab(tester, 'Requests');
     await _reject(tester, 'Tan Mei Ling');
     expect(
-      find.text("Rejected Tan Mei Ling's request. Slot freed."),
+      find.text(
+        "Rejected Tan Mei Ling's request. Slot freed. Customer notified on WhatsApp.",
+      ),
       findsOneWidget,
     );
     await goTab(tester, 'Schedule');

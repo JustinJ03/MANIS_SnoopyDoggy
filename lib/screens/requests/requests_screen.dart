@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,9 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/manis_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/appointment.dart';
+import '../../models/customer_message.dart';
 import '../../models/enums.dart';
 import '../../providers/data_providers.dart';
+import '../../repositories/repositories.dart';
 import '../../repositories/supabase_repositories.dart';
+import '../../services/customer_notice.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/readable.dart';
@@ -272,17 +277,24 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
       _ => 'the requested time',
     };
     final name = b.customer.name;
-    final (title, message, label, destructive, run, done, notice) = switch ((
-      _kind,
-      accept,
-    )) {
+    final (
+      title,
+      message,
+      label,
+      destructive,
+      run,
+      done,
+      event,
+      notice,
+    ) = switch ((_kind, accept)) {
       (_Kind.booking, true) => (
         'Accept booking?',
         "Book $name for $slot.",
         'Accept',
         false,
         () => moveTo(AppointmentStatus.confirmed),
-        "Accepted $name's booking.",
+        "Accepted $name's booking",
+        CustomerMessageEvent.confirmed,
         _RequestNotice(
           kind: _NoticeKind.confirmed,
           title: '$name’s booking is confirmed',
@@ -295,20 +307,23 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
         'Reject',
         true,
         () => moveTo(AppointmentStatus.cancelled),
-        "Rejected $name's request. Slot freed.",
+        "Rejected $name's request. Slot freed",
+        CustomerMessageEvent.rejected,
         _RequestNotice(
           kind: _NoticeKind.rejected,
           title: 'Request rejected',
           subtitle: '$name’s request was cancelled.',
         ),
       ),
+      // A cancellation card has only Confirm Cancellation (Figma).
       (_Kind.cancellation, _) => (
         'Confirm cancellation?',
         "Cancel $name's booking for $slot. The slot will be freed.",
         'Confirm',
         true,
         () => moveTo(AppointmentStatus.cancelled),
-        "Cancelled $name's booking. Slot freed.",
+        "Cancelled $name's booking. Slot freed",
+        CustomerMessageEvent.cancellationApproved,
         _RequestNotice(
           kind: _NoticeKind.rejected,
           title: 'Cancellation confirmed',
@@ -321,7 +336,8 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
         'Confirm',
         false,
         () => repo.approveReschedule(a.appointmentId),
-        "Rescheduled $name's booking.",
+        "Rescheduled $name's booking",
+        CustomerMessageEvent.rescheduleApproved,
         _RequestNotice(
           kind: _NoticeKind.confirmed,
           title: '$name’s booking is rescheduled',
@@ -334,7 +350,8 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
         'Reject',
         false,
         () => moveTo(AppointmentStatus.confirmed),
-        "Rejected $name's reschedule. Booking unchanged.",
+        "Rejected $name's reschedule. Booking unchanged",
+        CustomerMessageEvent.rescheduleDeclined,
         _RequestNotice(
           kind: _NoticeKind.rejected,
           title: 'Reschedule rejected',
@@ -352,6 +369,7 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
     );
     if (!ok || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    final messages = ref.read(customerMessageRepositoryProvider);
     setState(() => _saving = true);
     try {
       final updated = await run();
@@ -359,7 +377,23 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
       invalidateBookings(ref, a);
       // A reschedule also lands on a new day.
       invalidateBookings(ref, updated);
-      showSnack(messenger, done);
+      // Not awaited: the owner can carry on while the bot sends it.
+      unawaited(
+        notifyCustomer(
+          messenger: messenger,
+          repo: messages,
+          appointmentId: a.appointmentId,
+          event: event,
+          done: done,
+        ),
+      );
+    } on SlotTakenException {
+      invalidateBookings(ref, a);
+      showSnack(
+        messenger,
+        'That time is no longer free. Reject the request, or ask '
+        '${b.customer.name} for another time.',
+      );
     } on StateError {
       invalidateBookings(ref, a);
       showSnack(

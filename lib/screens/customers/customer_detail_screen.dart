@@ -257,9 +257,9 @@ class _ReceiptNailArtGalleryCard extends ConsumerWidget {
 
     final photos = <_ReceiptPhotoItem>[
       for (final s in salesAsync.value ?? const <Sale>[])
-        if (s.image != null && s.image!.trim().isNotEmpty)
+        if (s.imageUrl != null && s.imageUrl!.trim().isNotEmpty)
           _ReceiptPhotoItem(
-            imageUrl: s.image!.trim(),
+            imageUrl: s.imageUrl!.trim(),
             serviceName:
                 bookingById[s.appointmentId]?.service.name ?? 'Nail Service',
             paidAt: s.paidAt,
@@ -823,7 +823,7 @@ class CustomerReceiptScreen extends ConsumerWidget {
     final paymentText = matchedSale?.paymentMethod != null
         ? 'Paid via ${matchedSale!.paymentMethod!.label}'
         : 'Booking status: ${booking.appointment.status.label}';
-    final photoUrl = matchedSale?.image?.trim();
+    final photoUrl = matchedSale?.imageUrl?.trim();
 
     Widget detailRow(String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),

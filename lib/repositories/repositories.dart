@@ -1,5 +1,6 @@
 import '../models/appointment.dart';
 import '../models/customer.dart';
+import '../models/customer_message.dart';
 import '../models/enums.dart';
 import '../models/inventory_item.dart';
 import '../models/sale.dart';
@@ -75,6 +76,15 @@ abstract interface class AppointmentRepository {
   Future<Appointment> approveReschedule(String appointmentId);
 }
 
+/// The time a customer asked to reschedule to is no longer free (BR-03).
+/// The request stays open so the owner can reject it instead.
+class SlotTakenException implements Exception {
+  const SlotTakenException();
+
+  @override
+  String toString() => 'That time is no longer free.';
+}
+
 abstract interface class CustomerRepository {
   /// Only the customers a screen shows, e.g. `GET /customers?ids=a,b`.
   /// Fetching by id (not caching the full list) also picks up customers the
@@ -112,6 +122,26 @@ abstract interface class SalesRepository {
   /// Records the payment for a completed appointment (FR-12). The returned
   /// sale carries the id the database gave it.
   Future<Sale> record(Sale sale);
+}
+
+/// `public.customer_message_requests`: messages the WhatsApp bot sends to a
+/// customer after the owner decides. The bot checks the table every 3 s.
+abstract interface class CustomerMessageRepository {
+  /// Queues [event] for the booking and returns the request id. If the same
+  /// message is still queued (e.g. a second tap), returns that request.
+  Future<String> request(String appointmentId, CustomerMessageEvent event);
+
+  Future<MessageStatus> status(String requestId);
+}
+
+/// `public.designs`: nail result photos linked to a sale (FR-11).
+abstract interface class DesignRepository {
+  /// `image_url` by `sale_id`, for the sales that have a photo.
+  Future<Map<String, String>> photosForSales(Iterable<String> saleIds);
+
+  /// Saves the photo of a completed visit. Private (`is_public = false`) so
+  /// the WhatsApp bot doesn't show it to other customers.
+  Future<Design> create(Design design);
 }
 
 abstract interface class ServiceRepository {

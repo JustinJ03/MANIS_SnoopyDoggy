@@ -66,10 +66,14 @@ class Design {
     required this.imageUrl,
     required this.cloudinaryPublicId,
     this.isPublic = true,
+    this.saleId,
   });
 
   final String designId, serviceId, gelPolishUsed, colourCode;
   final String? addOn;
+
+  /// Set for a customer's nail result photo taken at Mark Completed.
+  final String? saleId;
   final String imageUrl, cloudinaryPublicId;
   final bool isPublic;
 }
