@@ -10,6 +10,7 @@ import 'services/shelf_api_client.dart';
 import 'repositories/supabase_repositories.dart';
 import 'repositories/supabase_auth_repository.dart';
 import 'services/chatbot_client.dart';
+import 'services/cloudinary.dart';
 
 // Set via `flutter run --dart-define-from-file=env.json` (gitignored).
 // Without them the app runs on the mock repositories.
@@ -46,6 +47,13 @@ Future<void> main() async {
           salesRepositoryProvider.overrideWithValue(
             SupabaseSalesRepository(Supabase.instance.client),
           ),
+          customerMessageRepositoryProvider.overrideWithValue(
+            SupabaseCustomerMessageRepository(Supabase.instance.client),
+          ),
+          designRepositoryProvider.overrideWithValue(
+            SupabaseDesignRepository(Supabase.instance.client),
+          ),
+          photoUploaderProvider.overrideWithValue(CloudinaryUploader()),
           appointmentsRealtimeProvider.overrideWith(
             (ref) => ref.watch(
               supabaseAppointmentsRealtimeProvider(Supabase.instance.client),

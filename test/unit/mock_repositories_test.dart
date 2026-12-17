@@ -17,7 +17,6 @@ Appointment _at(String id, DateTime startUtc, AppointmentStatus status) =>
       startAt: startUtc,
       endAt: startUtc.add(const Duration(hours: 2)),
       status: status,
-      depositStatus: DepositStatus.unpaid,
     );
 
 void main() {
@@ -72,14 +71,13 @@ void main() {
       expect(await repo.hasBookings('svc-missing'), isFalse);
     });
 
-    test('FR-10: confirming a request records the deposit', () async {
+    test('FR-10: confirming a request confirms the booking', () async {
       final repo = MockAppointmentRepository();
       final updated = await repo.changeStatus(
         'apt-2',
         AppointmentStatus.confirmed,
       );
       expect(updated.status, AppointmentStatus.confirmed);
-      expect(updated.depositStatus, DepositStatus.received);
       expect(await repo.pending(), hasLength(4));
     });
 

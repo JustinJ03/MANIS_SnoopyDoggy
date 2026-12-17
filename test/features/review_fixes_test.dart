@@ -215,6 +215,16 @@ void main() {
       await tester.tap(addPhoto);
       await tester.pumpAndSettle();
 
+      // A photo is saved with the gel polish and colour used.
+      final brand = find.byKey(const ValueKey('pos_gel_brand_field'));
+      await tester.scrollUntilVisible(brand, -250, scrollable: detailScroll);
+      await tester.enterText(brand, 'Sephora');
+      await tester.enterText(
+        find.byKey(const ValueKey('pos_colour_code_field')),
+        '#FFFFFF',
+      );
+      await tester.pumpAndSettle();
+
       final submit = find.text('Mark completed & record sale');
       await tester.scrollUntilVisible(submit, 250, scrollable: detailScroll);
       await tester.ensureVisible(submit);

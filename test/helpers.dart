@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_application_1/core/app.dart';
 import 'package:flutter_application_1/repositories/mock/mock_repositories.dart';
 import 'package:flutter_application_1/services/offline.dart';
 import 'package:flutter_application_1/services/chatbot_client.dart';
+import 'package:flutter_application_1/services/cloudinary.dart';
 import 'package:flutter_application_1/providers/data_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -37,6 +40,10 @@ Future<void> pumpApp(
         ),
         // No connectivity plugin in tests; stay online unless a test says so.
         connectivityProvider.overrideWithValue(connectivity),
+        // Picked photo paths in tests are fake.
+        readPhotoBytesProvider.overrideWithValue(
+          (_) async => Uint8List.fromList([1, 2, 3]),
+        ),
         ...overrides,
       ],
       child: const ManisApp(),

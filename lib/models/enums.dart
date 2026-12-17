@@ -53,6 +53,10 @@ enum AppointmentStatus {
       this == cancellationRequested ||
       this == rescheduleRequested;
 
+  /// BR-01: the day's slots a booking used up. A completed visit still took
+  /// its slot, so only a cancelled booking frees one.
+  bool get usesSlot => holdsSlot || this == completed;
+
   /// BR-07: Pending → Confirmed → Completed; Pending/Confirmed → Cancelled.
   /// Confirmed → Cancellation/Reschedule Requested → Cancelled, or back to
   /// Confirmed. Completed and Cancelled are final.
@@ -67,25 +71,6 @@ enum AppointmentStatus {
     rescheduleRequested => next == cancelled || next == confirmed,
     completed || cancelled => false,
   };
-}
-
-/// Derived, not stored: `appointments` has no deposit column, so this comes
-/// from the appointment status and its `deposit_proofs` rows.
-enum DepositStatus {
-  unpaid('Deposit unpaid'),
-  proofUploaded('Deposit proof uploaded'),
-  received('Deposit received');
-
-  const DepositStatus(this.label);
-  final String label;
-
-  /// From `deposit_proofs.status` for the booking's latest proof.
-  static DepositStatus fromProofStatus(Object? raw) =>
-      switch (raw?.toString().trim().toLowerCase()) {
-        null || '' || 'rejected' => unpaid,
-        'approved' || 'verified' || 'accepted' || 'received' => received,
-        _ => proofUploaded,
-      };
 }
 
 /// `payment_method` enum, used by `sales.payment_method`.

@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/appointment.dart';
 import '../models/customer.dart';
+import '../models/customer_message.dart';
 import '../models/enums.dart';
 import '../models/inventory_item.dart';
 import '../models/sale.dart';
@@ -41,9 +42,33 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
 
   final SupabaseClient _client;
   static const _table = 'appointments';
-  static const _columns =
+  static const _baseColumns =
       'appointment_id, customer_id, service_id, start_at, end_at, status, '
-      'booking_source,created_at';
+      'booking_source, created_at';
+  static const _requestColumns = 'requested_start_at, requested_end_at';
+
+  /// False until the reschedule migration adds `requested_start_at` and
+  /// `requested_end_at`; the app keeps working without them.
+  bool _hasRequestColumns = true;
+
+  String get _columns =>
+      _hasRequestColumns ? '$_baseColumns, $_requestColumns' : _baseColumns;
+
+  /// Runs [query] and, if the request columns don't exist yet, again
+  /// without them.
+  Future<T> _read<T>(Future<T> Function(String columns) query) async {
+    try {
+      return await query(_columns);
+    } on PostgrestException catch (e) {
+      if (!_hasRequestColumns || !_isMissingRequestColumn(e)) rethrow;
+      _hasRequestColumns = false;
+      return query(_columns);
+    }
+  }
+
+  static bool _isMissingRequestColumn(PostgrestException e) =>
+      (e.code == '42703' || e.code == 'PGRST204') &&
+      e.message.contains('requested_');
 
   @override
   Future<List<Appointment>> forDay(DateTime mytDay) async {
@@ -53,51 +78,93 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
       mytDay.day,
     ).subtract(const Duration(hours: 8));
     final endUtc = startUtc.add(const Duration(days: 1));
-    final rows = await _client
-        .from(_table)
-        .select(_columns)
-        .gte('start_at', startUtc.toIso8601String())
-        .lt('start_at', endUtc.toIso8601String())
-        .order('start_at');
-    return _withDeposits(rows);
+    final rows = await _read(
+      (columns) => _client
+          .from(_table)
+          .select(columns)
+          .gte('start_at', startUtc.toIso8601String())
+          .lt('start_at', endUtc.toIso8601String())
+          .order('start_at'),
+    );
+    return [for (final r in rows) _fromJson(r)];
   }
 
   @override
   Future<List<Appointment>> pending() async {
-    final rows = await _client
-        .from(_table)
-        .select(_columns)
-        // Same spellings as AppointmentStatus.parse; `*` is PostgREST's `%`.
-        .or(
-          'status.ilike.pending,'
-          'status.ilike.*cancel*request*,'
-          'status.ilike.*pending*cancel*',
-        )
-        .order('start_at');
-    return _withDeposits(rows);
+    final rows = await _read(
+      (columns) => _client
+          .from(_table)
+          .select(columns)
+          // Same spellings as AppointmentStatus.parse; `*` is PostgREST's `%`.
+          .or(
+            'status.ilike.pending,'
+            'status.ilike.*cancel*request*,'
+            'status.ilike.*pending*cancel*,'
+            'status.ilike.*reschedul*',
+          )
+          .order('start_at'),
+    );
+    return [for (final r in rows) _fromJson(r)];
   }
 
   @override
   Future<List<Appointment>> forCustomer(String customerId) async {
-    final rows = await _client
-        .from(_table)
-        .select(_columns)
-        .eq('customer_id', customerId)
-        .order('start_at', ascending: false);
-    return _withDeposits(rows);
+    final rows = await _read(
+      (columns) => _client
+          .from(_table)
+          .select(columns)
+          .eq('customer_id', customerId)
+          .order('start_at', ascending: false),
+    );
+    return [for (final r in rows) _fromJson(r)];
   }
 
   @override
   Future<Appointment> byId(String appointmentId) async {
-    final row = await _client
-        .from(_table)
-        .select(_columns)
-        .eq('appointment_id', appointmentId)
-        .maybeSingle();
+    final row = await _rowById(appointmentId);
     if (row == null) throw StateError('Appointment not found.');
-    final [found] = await _withDeposits([row]);
-    return found;
+    return _fromJson(row);
   }
+
+  Future<Map<String, dynamic>?> _rowById(String appointmentId) => _read(
+    (columns) => _client
+        .from(_table)
+        .select(columns)
+        .eq('appointment_id', appointmentId)
+        .maybeSingle(),
+  );
+
+  /// Bookings using a slot on [startAt]'s Malaysian day (completed visits
+  /// included), except [excludeId].
+  Future<List<Appointment>> _activeOnDay(
+    DateTime startAt, {
+    String? excludeId,
+  }) async {
+    final mytStart = startAt.toUtc().add(const Duration(hours: 8));
+    final mytDay = DateTime.utc(mytStart.year, mytStart.month, mytStart.day);
+    return [
+      for (final a in await forDay(mytDay))
+        if (a.status.usesSlot && a.appointmentId != excludeId) a,
+    ];
+  }
+
+  /// BR-03: throws [StateError] when [startAt]–[endAt] overlaps [active].
+  static void _checkOverlap(
+    List<Appointment> active,
+    DateTime startAt,
+    DateTime endAt,
+  ) {
+    final overlaps = active.any(
+      (a) => startAt.isBefore(a.endAt) && endAt.isAfter(a.startAt),
+    );
+    if (overlaps) {
+      throw StateError('This time overlaps an existing booking.');
+    }
+  }
+
+  /// The database's own BR-03 check (exclusion constraint) refused a write
+  /// another device made first.
+  static bool _isOverlapConflict(PostgrestException e) => e.code == '23P01';
 
   @override
   Future<Appointment> createManualBooking({
@@ -106,35 +173,33 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
     required DateTime startAt,
     required DateTime endAt,
   }) async {
-    final mytStart = startAt.toUtc().add(const Duration(hours: 8));
-    final mytDay = DateTime.utc(mytStart.year, mytStart.month, mytStart.day);
-    final existing = await forDay(mytDay);
-    final active = [
-      for (final a in existing)
-        if (a.status.holdsSlot) a,
-    ];
+    final active = await _activeOnDay(startAt);
     if (active.length >= dailyCap) {
       throw StateError('This day has reached the $dailyCap-booking daily cap.');
     }
-    final overlaps = active.any(
-      (a) => startAt.isBefore(a.endAt) && endAt.isAfter(a.startAt),
-    );
-    if (overlaps) {
-      throw StateError('This time overlaps an existing booking.');
+    _checkOverlap(active, startAt, endAt);
+    try {
+      final row = await _read(
+        (columns) => _client
+            .from(_table)
+            .insert({
+              'customer_id': customerId,
+              'service_id': serviceId,
+              'start_at': startAt.toUtc().toIso8601String(),
+              'end_at': endAt.toUtc().toIso8601String(),
+              'status': AppointmentStatus.confirmed.label,
+              'booking_source': 'Manual Booking',
+            })
+            .select(columns)
+            .single(),
+      );
+      return _fromJson(row);
+    } on PostgrestException catch (e) {
+      if (_isOverlapConflict(e)) {
+        throw StateError('This time overlaps an existing booking.');
+      }
+      rethrow;
     }
-    final row = await _client
-        .from(_table)
-        .insert({
-          'customer_id': customerId,
-          'service_id': serviceId,
-          'start_at': startAt.toUtc().toIso8601String(),
-          'end_at': endAt.toUtc().toIso8601String(),
-          'status': AppointmentStatus.confirmed.label,
-          'booking_source': 'Manual Booking',
-        })
-        .select(_columns)
-        .single();
-    return _fromJson(row, DepositStatus.received);
   }
 
   @override
@@ -152,24 +217,68 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
     String appointmentId,
     AppointmentStatus next,
   ) async {
-    final existingRow = await _client
-        .from(_table)
-        .select(_columns)
-        .eq('appointment_id', appointmentId)
-        .maybeSingle();
+    final existingRow = await _rowById(appointmentId);
     if (existingRow == null) throw StateError('Appointment not found.');
-    final [current] = await _withDeposits([existingRow]);
-    final updated = current.moveTo(next);
+    final updated = _fromJson(existingRow).moveTo(next);
+    try {
+      return await _save(existingRow, {
+        'status': updated.status.label,
+        // Leaving a reschedule request drops the requested time.
+        if (_hasRequestColumns && updated.requestedStartAt == null) ...{
+          'requested_start_at': null,
+          'requested_end_at': null,
+        },
+      });
+    } on PostgrestException catch (e) {
+      // e.g. accepting a request whose time another booking already holds.
+      if (_isOverlapConflict(e)) throw const SlotTakenException();
+      rethrow;
+    }
+  }
 
-    // Only update if nobody else (bot, another device) changed it meanwhile,
-    // so BR-07 holds across clients.
-    final savedRow = await _client
-        .from(_table)
-        .update({'status': updated.status.label})
-        .eq('appointment_id', appointmentId)
-        .eq('status', existingRow['status'] as Object)
-        .select(_columns)
-        .maybeSingle();
+  @override
+  Future<Appointment> approveReschedule(String appointmentId) async {
+    final existingRow = await _rowById(appointmentId);
+    if (existingRow == null) throw StateError('Appointment not found.');
+    final moved = _fromJson(existingRow).rescheduled();
+    // BR-03 against everyone else; this booking's old time is freed by the
+    // same update, since the row itself moves.
+    final active = await _activeOnDay(moved.startAt, excludeId: appointmentId);
+    try {
+      _checkOverlap(active, moved.startAt, moved.endAt);
+    } on StateError {
+      throw const SlotTakenException();
+    }
+    try {
+      return await _save(existingRow, {
+        'status': moved.status.label,
+        'start_at': moved.startAt.toIso8601String(),
+        'end_at': moved.endAt.toIso8601String(),
+        'requested_start_at': null,
+        'requested_end_at': null,
+      });
+    } on PostgrestException catch (e) {
+      if (_isOverlapConflict(e)) throw const SlotTakenException();
+      rethrow;
+    }
+  }
+
+  /// Writes [values] only if nobody else (bot, another device) changed the
+  /// status meanwhile, so BR-07 holds across clients.
+  Future<Appointment> _save(
+    Map<String, dynamic> existingRow,
+    Map<String, Object?> values,
+  ) async {
+    final appointmentId = existingRow['appointment_id'].toString();
+    final savedRow = await _read(
+      (columns) => _client
+          .from(_table)
+          .update(values)
+          .eq('appointment_id', appointmentId)
+          .eq('status', existingRow['status'] as Object)
+          .select(columns)
+          .maybeSingle(),
+    );
     if (savedRow == null) {
       final now = await _client
           .from(_table)
@@ -188,57 +297,10 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
       }
       throw StateError('Appointment was changed elsewhere.');
     }
-    return _fromJson(savedRow, updated.depositStatus);
+    return _fromJson(savedRow);
   }
 
-  // shortcut: Supabase has no requested-time column yet, so no reschedule
-  // request can reach this; implement with backend #47.
-  @override
-  Future<Appointment> approveReschedule(String appointmentId) =>
-      throw StateError('Reschedule requests need backend #47.');
-
-  /// `appointments` has no deposit column: read each booking's latest
-  /// `deposit_proofs` row (`booking_id` → `appointment_id`).
-  Future<List<Appointment>> _withDeposits(
-    List<Map<String, dynamic>> rows,
-  ) async {
-    final ids = [
-      for (final r in rows)
-        if (AppointmentStatus.parse(r['status']) == AppointmentStatus.pending)
-          r['appointment_id'].toString(),
-    ];
-    final proofStatus = <String, Object?>{};
-    if (ids.isNotEmpty) {
-      final proofs = await _client
-          .from('deposit_proofs')
-          .select('booking_id, status, uploaded_at')
-          .inFilter('booking_id', ids)
-          .order('uploaded_at');
-      // Ascending, so the latest proof per booking wins.
-      for (final p in proofs) {
-        proofStatus[p['booking_id'].toString()] = p['status'];
-      }
-    }
-    return [
-      for (final r in rows)
-        _fromJson(
-          r,
-          _depositFor(r, proofStatus[r['appointment_id'].toString()]),
-        ),
-    ];
-  }
-
-  static DepositStatus _depositFor(Map<String, dynamic> row, Object? proof) =>
-      switch (AppointmentStatus.parse(row['status'])) {
-        // Confirming a request means the RM15 deposit was received.
-        AppointmentStatus.confirmed ||
-        AppointmentStatus.completed ||
-        AppointmentStatus.cancellationRequested ||
-        AppointmentStatus.rescheduleRequested => DepositStatus.received,
-        _ => DepositStatus.fromProofStatus(proof),
-      };
-
-  static Appointment _fromJson(Map<String, dynamic> j, DepositStatus deposit) {
+  static Appointment _fromJson(Map<String, dynamic> j) {
     final startAt = DateTime.parse(j['start_at'].toString()).toUtc();
     final rawEnd = j['end_at']?.toString();
     final endAt = (rawEnd == null || rawEnd.isEmpty)
@@ -254,10 +316,16 @@ class SupabaseAppointmentRepository implements AppointmentRepository {
       endAt: endAt,
       createdAt: rawCreated == null ? null : DateTime.tryParse(rawCreated),
       status: AppointmentStatus.parse(j['status']),
-      depositStatus: deposit,
       bookingSource: rawSource.isNotEmpty ? rawSource : 'WhatsApp',
+      requestedStartAt: _utcOrNull(j['requested_start_at']),
+      requestedEndAt: _utcOrNull(j['requested_end_at']),
     );
   }
+
+  static DateTime? _utcOrNull(Object? raw) => switch (raw?.toString()) {
+    final String v when v.isNotEmpty => DateTime.tryParse(v)?.toUtc(),
+    _ => null,
+  };
 }
 
 class SupabaseCustomerRepository implements CustomerRepository {
@@ -438,7 +506,7 @@ class SupabaseSalesRepository implements SalesRepository {
 
   static const _columns =
       'sale_id, appointment_id, service_type, amount_rm, payment_method, '
-      'paid_at, image';
+      'paid_at';
 
   @override
   Future<List<Sale>> forMonth(DateTime mytMonth) async {
@@ -519,7 +587,6 @@ class SupabaseSalesRepository implements SalesRepository {
     amountRm: double.tryParse((r['amount_rm'] ?? 0).toString()) ?? 0,
     paymentMethod: PaymentMethod.parse(r['payment_method']),
     paidAt: DateTime.parse(r['paid_at'].toString()).toUtc(),
-    image: r['image']?.toString(),
   );
 
   @override
@@ -543,6 +610,109 @@ class SupabaseSalesRepository implements SalesRepository {
       amountRm: sale.amountRm,
       paymentMethod: sale.paymentMethod,
       paidAt: sale.paidAt,
+    );
+  }
+}
+
+class SupabaseCustomerMessageRepository implements CustomerMessageRepository {
+  SupabaseCustomerMessageRepository(this._client);
+
+  final SupabaseClient _client;
+  static const _table = 'customer_message_requests';
+
+  @override
+  Future<String> request(
+    String appointmentId,
+    CustomerMessageEvent event,
+  ) async {
+    try {
+      final row = await _client
+          .from(_table)
+          .insert({'appointment_id': appointmentId, 'event': event.value})
+          .select('id')
+          .single();
+      return row['id'].toString();
+    } on PostgrestException catch (e) {
+      // 23505: the same message is still queued; follow that one.
+      if (e.code != '23505') rethrow;
+      final open = await _client
+          .from(_table)
+          .select('id')
+          .eq('appointment_id', appointmentId)
+          .eq('event', event.value)
+          .inFilter('status', ['waiting', 'sending'])
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      if (open == null) rethrow;
+      return open['id'].toString();
+    }
+  }
+
+  @override
+  Future<MessageStatus> status(String requestId) async {
+    final row = await _client
+        .from(_table)
+        .select('status, reason')
+        .eq('id', requestId)
+        .single();
+    return MessageStatus(
+      MessageState.parse(row['status']),
+      row['reason']?.toString(),
+    );
+  }
+}
+
+class SupabaseDesignRepository implements DesignRepository {
+  SupabaseDesignRepository(this._client);
+
+  final SupabaseClient _client;
+  static const _table = 'designs';
+
+  @override
+  Future<Map<String, String>> photosForSales(Iterable<String> saleIds) async {
+    final ids = {
+      for (final id in saleIds)
+        if (id.isNotEmpty) id,
+    };
+    if (ids.isEmpty) return const {};
+    final rows = await _client
+        .from(_table)
+        .select('sale_id, image_url')
+        .inFilter('sale_id', ids.toList());
+    return {
+      for (final r in rows)
+        if (r['sale_id'] != null && r['image_url'] != null)
+          r['sale_id'].toString(): r['image_url'].toString(),
+    };
+  }
+
+  @override
+  Future<Design> create(Design design) async {
+    final row = await _client
+        .from(_table)
+        .insert({
+          'sale_id': design.saleId,
+          'service_id': design.serviceId,
+          'gel_polish_used': design.gelPolishUsed,
+          'colour_code': design.colourCode,
+          'add_on': design.addOn,
+          'image_url': design.imageUrl,
+          'cloudinary_public_id': design.cloudinaryPublicId,
+          'is_public': design.isPublic,
+        })
+        .select('design_id')
+        .single();
+    return Design(
+      designId: row['design_id'].toString(),
+      serviceId: design.serviceId,
+      gelPolishUsed: design.gelPolishUsed,
+      colourCode: design.colourCode,
+      addOn: design.addOn,
+      imageUrl: design.imageUrl,
+      cloudinaryPublicId: design.cloudinaryPublicId,
+      isPublic: design.isPublic,
+      saleId: design.saleId,
     );
   }
 }

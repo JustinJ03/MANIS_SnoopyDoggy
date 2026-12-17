@@ -25,13 +25,6 @@ void main() {
       });
     }
 
-    for (final status in DepositStatus.values) {
-      testWidgets('deposit status ${status.label}', (tester) async {
-        await _pump(tester, StatusLabel.deposit(status));
-        expect(find.text(status.label), findsOneWidget);
-      });
-    }
-
     for (final level in StockLevel.values) {
       testWidgets('stock level ${level.label}', (tester) async {
         await _pump(tester, StatusLabel.stock(level));

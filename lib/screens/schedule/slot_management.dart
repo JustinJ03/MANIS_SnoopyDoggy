@@ -143,7 +143,7 @@ List<FreeSlotWindow> computeVisibleSlots(
   final remainingCap = freeSlots(appointments);
   final busy = <({int start, int end})>[
     for (final a in appointments)
-      if (a.status.holdsSlot)
+      if (a.status.usesSlot)
         (
           start: toMyt(a.startAt).hour * 60 + toMyt(a.startAt).minute,
           end: toMyt(a.endAt).hour * 60 + toMyt(a.endAt).minute,
@@ -696,7 +696,7 @@ class _SlotFormScreenState extends ConsumerState<SlotFormScreen> {
         if (mytDayOf(b.appointment.startAt) == _day) b.appointment,
     ];
     for (final a in dayAppointments) {
-      if (!a.status.holdsSlot) continue;
+      if (!a.status.usesSlot) continue;
       final aStart = toMyt(a.startAt).hour * 60 + toMyt(a.startAt).minute;
       final aEnd = toMyt(a.endAt).hour * 60 + toMyt(a.endAt).minute;
       if (_startMinutes < aEnd && _endMinutes > aStart) {

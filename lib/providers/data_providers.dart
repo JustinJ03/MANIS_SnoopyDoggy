@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/appointment.dart';
@@ -10,6 +11,7 @@ import '../models/sale.dart';
 import '../models/service.dart';
 import '../core/utils/formatters.dart';
 import '../repositories/mock/mock_repositories.dart';
+import '../services/cloudinary.dart';
 import '../services/offline.dart';
 import '../repositories/repositories.dart';
 
@@ -36,6 +38,12 @@ final inventoryRepositoryProvider = Provider<InventoryRepository>(
 );
 final salesRepositoryProvider = Provider<SalesRepository>(
   (ref) => MockSalesRepository(null, ref.watch(appointmentRepositoryProvider)),
+);
+final customerMessageRepositoryProvider = Provider<CustomerMessageRepository>(
+  (ref) => MockCustomerMessageRepository(),
+);
+final designRepositoryProvider = Provider<DesignRepository>(
+  (ref) => MockDesignRepository(),
 );
 
 /// An appointment joined with its customer and service, for UI-02 and UI-03.
@@ -118,21 +126,56 @@ void invalidateBookings(WidgetRef ref, Appointment changed) {
   }
 }
 
+/// The nail result photo taken at Mark Completed and what was used (FR-11).
+/// Saved as a private `designs` row linked to the sale.
+class NailPhoto {
+  const NailPhoto({
+    required this.bytes,
+    required this.fileName,
+    required this.gelPolishUsed,
+    required this.colourCode,
+    this.addOn,
+  });
+
+  final Uint8List bytes;
+  final String fileName, gelPolishUsed, colourCode;
+  final String? addOn;
+}
+
+/// The result of [completeBooking].
+class CompletedVisit {
+  const CompletedVisit(this.sale, {this.photoProblem});
+
+  /// Carries [Sale.imageUrl] when the photo was saved.
+  final Sale sale;
+
+  /// Set when the booking and sale were saved but the photo wasn't.
+  final String? photoProblem;
+}
+
 /// BR-12 Mark Completed: status to Completed (BR-07), a [Sale] for [amountRm]
-/// (defaults to the service's price) paid by [method] (FR-12), and the
-/// service's stock deducted (FR-07). Visit history (FR-11) is the customer's
-/// completed appointments, so it follows the status. Throws [StateError] when
-/// the booking is no longer Confirmed.
-// shortcut: three requests, not one transaction; a failure after the status
-// change leaves a completed visit without a sale. Move into one Supabase RPC
-// if that happens in practice.
-Future<Sale> completeBooking(
+/// (defaults to the service's price) paid by [method] (FR-12), the optional
+/// [photo] saved as a design linked to the sale (FR-11), and the service's
+/// stock deducted (FR-07). Visit history (FR-11) is the customer's completed
+/// appointments, so it follows the status. Throws [StateError] when the
+/// booking is no longer Confirmed.
+///
+/// The photo is uploaded first, so a failed upload changes nothing.
+// shortcut: several requests, not one transaction; a failure after the
+// status change leaves a completed visit without a sale. Move into one
+// Supabase RPC if that happens in practice.
+Future<CompletedVisit> completeBooking(
   WidgetRef ref,
   Booking b,
   PaymentMethod method, {
   double? amountRm,
-  String? imageUrl,
+  NailPhoto? photo,
 }) async {
+  final uploaded = photo == null
+      ? null
+      : await ref
+            .read(photoUploaderProvider)
+            .upload(photo.bytes, fileName: photo.fileName);
   final done = await ref
       .read(appointmentRepositoryProvider)
       .changeStatus(b.appointment.appointmentId, AppointmentStatus.completed);
@@ -147,16 +190,40 @@ Future<Sale> completeBooking(
           amountRm: amountRm ?? b.service.priceRm,
           paymentMethod: method,
           paidAt: DateTime.now().toUtc(),
-          image: imageUrl,
         ),
       );
+  var saved = sale;
+  String? photoProblem;
+  if (photo != null && uploaded != null) {
+    try {
+      await ref
+          .read(designRepositoryProvider)
+          .create(
+            Design(
+              designId: '',
+              serviceId: b.service.serviceId,
+              gelPolishUsed: photo.gelPolishUsed,
+              colourCode: photo.colourCode,
+              addOn: photo.addOn,
+              imageUrl: uploaded.url,
+              cloudinaryPublicId: uploaded.publicId,
+              isPublic: false,
+              saleId: sale.saleId,
+            ),
+          );
+      saved = sale.withImageUrl(uploaded.url);
+    } catch (e) {
+      debugPrint('Saving the nail photo failed: $e');
+      photoProblem = "The visit and payment were saved, but the photo wasn't.";
+    }
+  }
   ref.invalidate(monthSalesProvider(mytMonthOf(sale.paidAt)));
   if (done.customerId case final cid?) {
     ref.invalidate(customerSalesProvider(cid));
   }
   await ref.read(inventoryRepositoryProvider).deductUsage(b.service.serviceId);
   ref.invalidate(inventoryProvider);
-  return sale;
+  return CompletedVisit(saved, photoProblem: photoProblem);
 }
 
 /// Joins appointments with their customers (fetched by id) and the cached
@@ -268,16 +335,43 @@ final monthSalesProvider = FutureProvider.family<List<Sale>, DateTime>(
   ),
 );
 
-/// Completed sales (and receipt photos) for one customer (UI-06B).
+/// Completed sales and their nail photos for one customer (UI-06B).
 final customerSalesProvider = FutureProvider.family<List<Sale>, String>(
   (ref, customerId) => cachedRead(
     ref,
     'sales:customer:$customerId',
-    ref.watch(salesRepositoryProvider).forCustomer(customerId),
+    _withPhotos(
+      ref.watch(designRepositoryProvider),
+      ref.watch(salesRepositoryProvider).forCustomer(customerId),
+    ),
     (l) => encodeAll(l, (s) => s.toJson()),
     (j) => decodeAll(j, Sale.fromJson),
   ),
 );
+
+/// Adds each sale's photo from `designs`. Photos are extra: if they can't be
+/// loaded, the sales still show.
+Future<List<Sale>> _withPhotos(
+  DesignRepository designs,
+  Future<List<Sale>> query,
+) async {
+  final sales = await query;
+  if (sales.isEmpty) return sales;
+  final Map<String, String> photos;
+  try {
+    photos = await designs.photosForSales([for (final s in sales) s.saleId]);
+  } catch (e) {
+    debugPrint('Loading nail photos failed: $e');
+    return sales;
+  }
+  return [
+    for (final s in sales)
+      switch (photos[s.saleId]) {
+        final url? => s.withImageUrl(url),
+        null => s,
+      },
+  ];
+}
 
 /// Drops every cached list, e.g. on sign-in/out: rows hidden by RLS for one
 /// session must not linger into the next.

@@ -11,7 +11,6 @@ Appointment appt(AppointmentStatus s) => Appointment(
   startAt: DateTime.utc(2026, 11, 19, 2),
   endAt: DateTime.utc(2026, 11, 19, 4),
   status: s,
-  depositStatus: DepositStatus.unpaid,
 );
 
 void main() {
@@ -43,9 +42,8 @@ void main() {
       }
     }
     expect(() => appt(done).moveTo(x), throwsStateError);
-    final confirmed = appt(p).moveTo(c, depositStatus: DepositStatus.received);
+    final confirmed = appt(p).moveTo(c);
     expect(confirmed.status, c);
-    expect(confirmed.depositStatus, DepositStatus.received);
   });
 
   test('a reschedule request moves to the requested time when confirmed', () {
@@ -58,7 +56,6 @@ void main() {
       startAt: from,
       endAt: from.add(const Duration(hours: 2)),
       status: rr,
-      depositStatus: DepositStatus.received,
       requestedStartAt: to,
       requestedEndAt: to.add(const Duration(hours: 2)),
     );
@@ -72,9 +69,9 @@ void main() {
     expect(() => appt(c).rescheduled(), throwsStateError);
   });
 
-  test('BR-02: Pending and Confirmed count toward the 5-per-day cap', () {
+  test('BR-02: every booking but a cancelled one counts toward the cap', () {
     expect(freeSlots([]), 5);
-    expect(freeSlots([appt(p), appt(c), appt(x), appt(done)]), 3);
+    expect(freeSlots([appt(p), appt(c), appt(x), appt(done)]), 2);
     expect(freeSlots(List.filled(6, appt(c))), 0);
   });
 
@@ -101,15 +98,6 @@ void main() {
     expect(today.every((a) => a.startAt.isUtc), isTrue);
   });
 
-  test('confirming marks the deposit received by default', () {
-    expect(
-      appt(AppointmentStatus.pending)
-          .moveTo(AppointmentStatus.confirmed)
-          .depositStatus,
-      DepositStatus.received,
-    );
-  });
-
   test('appointment_status values parse case-insensitively', () {
     expect(AppointmentStatus.parse('Confirmed'), AppointmentStatus.confirmed);
     expect(AppointmentStatus.parse('completed'), AppointmentStatus.completed);
@@ -122,15 +110,5 @@ void main() {
     ]) {
       expect(AppointmentStatus.parse(raw), cr, reason: raw);
     }
-  });
-
-  test('deposit status derives from deposit_proofs.status', () {
-    expect(DepositStatus.fromProofStatus(null), DepositStatus.unpaid);
-    expect(DepositStatus.fromProofStatus('rejected'), DepositStatus.unpaid);
-    expect(
-      DepositStatus.fromProofStatus('pending'),
-      DepositStatus.proofUploaded,
-    );
-    expect(DepositStatus.fromProofStatus('Approved'), DepositStatus.received);
   });
 }

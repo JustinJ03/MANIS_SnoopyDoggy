@@ -1,5 +1,6 @@
 import '../../models/appointment.dart';
 import '../../models/customer.dart';
+import '../../models/customer_message.dart';
 import '../../models/enums.dart';
 import '../../models/inventory_item.dart';
 import '../../models/sale.dart';
@@ -67,7 +68,7 @@ class MockAppointmentRepository implements AppointmentRepository {
     final mytDay = DateTime.utc(mytStart.year, mytStart.month, mytStart.day);
     final active = [
       for (final a in _items)
-        if (isSameMytDay(a.startAt, mytDay) && a.status.holdsSlot) a,
+        if (isSameMytDay(a.startAt, mytDay) && a.status.usesSlot) a,
     ];
     if (active.length >= dailyCap) {
       throw StateError('This day has reached the $dailyCap-booking daily cap.');
@@ -86,7 +87,6 @@ class MockAppointmentRepository implements AppointmentRepository {
       endAt: endAt.toUtc(),
       createdAt: DateTime.now().toUtc(),
       status: AppointmentStatus.confirmed,
-      depositStatus: DepositStatus.received,
       bookingSource: 'Manual Booking',
     );
     _items.add(created);
@@ -151,7 +151,16 @@ class MockAppointmentRepository implements AppointmentRepository {
     await _wait();
     final i = _items.indexWhere((a) => a.appointmentId == appointmentId);
     if (i < 0) throw StateError('Appointment not found.');
-    return _items[i] = _items[i].rescheduled();
+    final moved = _items[i].rescheduled();
+    final clash = _items.any(
+      (a) =>
+          a.appointmentId != appointmentId &&
+          a.status.usesSlot &&
+          moved.startAt.isBefore(a.endAt) &&
+          moved.endAt.isAfter(a.startAt),
+    );
+    if (clash) throw const SlotTakenException();
+    return _items[i] = moved;
   }
 }
 
@@ -241,6 +250,59 @@ class MockCustomerRepository implements CustomerRepository {
     final i = _items.indexWhere((c) => c.customerId == customerId);
     if (i < 0) throw StateError('Customer not found.');
     _items.removeAt(i);
+  }
+}
+
+/// No bot in mock mode: every message counts as sent at once.
+class MockCustomerMessageRepository implements CustomerMessageRepository {
+  final requests = <(String, CustomerMessageEvent)>[];
+
+  @override
+  Future<String> request(
+    String appointmentId,
+    CustomerMessageEvent event,
+  ) async {
+    requests.add((appointmentId, event));
+    return 'msg-${requests.length}';
+  }
+
+  @override
+  Future<MessageStatus> status(String requestId) async =>
+      const MessageStatus(MessageState.sent);
+}
+
+class MockDesignRepository implements DesignRepository {
+  MockDesignRepository([List<Design>? items]) : items = List.of(items ?? []);
+
+  final List<Design> items;
+  var _nextId = 1;
+
+  @override
+  Future<Map<String, String>> photosForSales(Iterable<String> saleIds) async {
+    await _wait();
+    final wanted = saleIds.toSet();
+    return {
+      for (final d in items)
+        if (d.saleId case final id? when wanted.contains(id)) id: d.imageUrl,
+    };
+  }
+
+  @override
+  Future<Design> create(Design design) async {
+    await _wait();
+    final saved = Design(
+      designId: 'design-${_nextId++}',
+      serviceId: design.serviceId,
+      gelPolishUsed: design.gelPolishUsed,
+      colourCode: design.colourCode,
+      addOn: design.addOn,
+      imageUrl: design.imageUrl,
+      cloudinaryPublicId: design.cloudinaryPublicId,
+      isPublic: design.isPublic,
+      saleId: design.saleId,
+    );
+    items.add(saved);
+    return saved;
   }
 }
 

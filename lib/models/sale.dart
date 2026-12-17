@@ -9,7 +9,7 @@ class Sale {
     required this.amountRm,
     required this.paymentMethod,
     required this.paidAt,
-    this.image,
+    this.imageUrl,
   });
 
   final String saleId, appointmentId;
@@ -23,8 +23,19 @@ class Sale {
   /// UTC.
   final DateTime paidAt;
 
-  /// Public URL of the completed nail-art / receipt photo in Supabase Storage.
-  final String? image;
+  /// The nail result photo: `designs.image_url` of the design whose
+  /// `sale_id` is this sale. Not a `sales` column.
+  final String? imageUrl;
+
+  Sale withImageUrl(String? url) => Sale(
+    saleId: saleId,
+    appointmentId: appointmentId,
+    serviceId: serviceId,
+    amountRm: amountRm,
+    paymentMethod: paymentMethod,
+    paidAt: paidAt,
+    imageUrl: url,
+  );
 
   Map<String, Object?> toJson() => {
     'saleId': saleId,
@@ -33,7 +44,7 @@ class Sale {
     'amountRm': amountRm,
     'paymentMethod': paymentMethod?.name,
     'paidAt': paidAt.toUtc().toIso8601String(),
-    'image': image,
+    'imageUrl': imageUrl,
   };
 
   factory Sale.fromJson(Map<String, dynamic> j) => Sale(
@@ -45,7 +56,7 @@ class Sale {
         .where((m) => m.name == j['paymentMethod'])
         .firstOrNull,
     paidAt: DateTime.parse(j['paidAt'] as String),
-    image: j['image'] as String?,
+    imageUrl: j['imageUrl'] as String?,
   );
 }
 

@@ -171,7 +171,7 @@ class SupabaseBotAdminRepository implements BotAdminRepository {
   Future<List<FaqEntry>> fetchFaqs() async {
     final rows = await _client
         .from(_faqsTable)
-        .select('id, question, answer, updated_at')
+        .select('faq_id, question, answer, updated_at')
         .order('updated_at', ascending: false);
     return [for (final row in rows) FaqEntry.fromJson(row)];
   }
@@ -191,20 +191,20 @@ class SupabaseBotAdminRepository implements BotAdminRepository {
         ? await _client
               .from(_faqsTable)
               .insert(payload)
-              .select('id, question, answer, updated_at')
+              .select('faq_id, question, answer, updated_at')
               .single()
         : await _client
               .from(_faqsTable)
               .update(payload)
-              .eq('id', id)
-              .select('id, question, answer, updated_at')
+              .eq('faq_id', id)
+              .select('faq_id, question, answer, updated_at')
               .single();
     return FaqEntry.fromJson(row);
   }
 
   @override
   Future<void> deleteFaq(String id) async {
-    await _client.from(_faqsTable).delete().eq('id', id);
+    await _client.from(_faqsTable).delete().eq('faq_id', id);
   }
 }
 

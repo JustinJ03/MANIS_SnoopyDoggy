@@ -33,12 +33,12 @@ Future<void> tapText(WidgetTester tester, String label) async {
 }
 
 void main() {
-  testWidgets('UI-04 shows Figma appointment detail, deposit, allergy card, '
+  testWidgets('UI-04 shows Figma appointment detail, allergy card, '
       'and product fields', (tester) async {
     await openDetail(tester, 'Aina Sofea');
     expect(find.text('Appointment detail'), findsOneWidget);
     expect(find.text('Confirmed'), findsOneWidget);
-    expect(find.text('Deposit received'), findsOneWidget);
+    expect(find.textContaining('Deposit'), findsNothing);
     expect(find.text('Booked through'), findsOneWidget);
     expect(find.text('WhatsApp'), findsOneWidget);
     expect(find.text('+60123456701'), findsOneWidget);
@@ -209,7 +209,10 @@ void main() {
     await tester.tap(cancelBtn);
     await tester.pumpAndSettle();
     await tapAlert(tester, 'Cancel appointment');
-    expect(find.text('Booking cancelled.'), findsOneWidget);
+    expect(
+      find.text('Booking cancelled. Customer notified on WhatsApp.'),
+      findsOneWidget,
+    );
     expect(find.text('Cancelled'), findsOneWidget);
   });
 }

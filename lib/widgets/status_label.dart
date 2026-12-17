@@ -28,13 +28,6 @@ class StatusLabel extends StatelessWidget {
         },
       );
 
-  StatusLabel.deposit(DepositStatus s, {Key? key})
-    : this(
-        s.label,
-        key: key,
-        tone: s == DepositStatus.received ? Tone.success : Tone.warning,
-      );
-
   StatusLabel.stock(StockLevel s, {Key? key})
     : this(
         s.label,

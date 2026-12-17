@@ -206,7 +206,6 @@ void main() {
               startAt: start,
               endAt: start.add(const Duration(minutes: 150)),
               status: AppointmentStatus.pending,
-              depositStatus: DepositStatus.unpaid,
             ),
           ]),
         ),

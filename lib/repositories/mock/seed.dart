@@ -113,7 +113,6 @@ List<Appointment> seedAppointments([DateTime? now]) {
     DateTime start,
     int minutes,
     AppointmentStatus status,
-    DepositStatus deposit,
   ) => Appointment(
     appointmentId: id,
     customerId: customer,
@@ -121,35 +120,17 @@ List<Appointment> seedAppointments([DateTime? now]) {
     startAt: start,
     endAt: start.add(Duration(minutes: minutes)),
     status: status,
-    depositStatus: deposit,
   );
   const p = AppointmentStatus.pending, c = AppointmentStatus.confirmed;
-  const u = DepositStatus.unpaid, r = DepositStatus.received;
   // Deliberately out of time order, to exercise sorting.
   return [
-    a('apt-3', 'cus-3', 'svc-3', at(0, 16), 180, c, r),
-    a('apt-1', 'cus-1', 'svc-1', at(0, 10), 120, c, r),
-    a('apt-2', 'cus-2', 'svc-5', at(0, 13), 150, p, u),
-    a('apt-4', 'cus-4', 'svc-4', at(1, 11), 150, p, u),
-    a('apt-5', 'cus-5', 'svc-1', at(1, 14), 120, p, u),
-    a(
-      'apt-6',
-      'cus-2',
-      'svc-2',
-      at(-1, 10),
-      120,
-      AppointmentStatus.completed,
-      r,
-    ),
-    a(
-      'apt-7',
-      'cus-4',
-      'svc-1',
-      at(-1, 14),
-      120,
-      AppointmentStatus.cancelled,
-      u,
-    ),
+    a('apt-3', 'cus-3', 'svc-3', at(0, 16), 180, c),
+    a('apt-1', 'cus-1', 'svc-1', at(0, 10), 120, c),
+    a('apt-2', 'cus-2', 'svc-5', at(0, 13), 150, p),
+    a('apt-4', 'cus-4', 'svc-4', at(1, 11), 150, p),
+    a('apt-5', 'cus-5', 'svc-1', at(1, 14), 120, p),
+    a('apt-6', 'cus-2', 'svc-2', at(-1, 10), 120, AppointmentStatus.completed),
+    a('apt-7', 'cus-4', 'svc-1', at(-1, 14), 120, AppointmentStatus.cancelled),
     // Asked the bot to cancel; waiting for the owner (UI-03).
     a(
       'apt-8',
@@ -158,7 +139,6 @@ List<Appointment> seedAppointments([DateTime? now]) {
       at(3, 11),
       120,
       AppointmentStatus.cancellationRequested,
-      r,
     ),
     // Asked the bot to move to another day; waiting for the owner (UI-03).
     Appointment(
@@ -168,7 +148,6 @@ List<Appointment> seedAppointments([DateTime? now]) {
       startAt: at(2, 10, 30),
       endAt: at(2, 13),
       status: AppointmentStatus.rescheduleRequested,
-      depositStatus: r,
       requestedStartAt: at(4, 18, 30),
       requestedEndAt: at(4, 21),
     ),
