@@ -43,7 +43,9 @@ class _AppointmentDetailScreenState
   String? _productError;
   TextEditingController? _amountController;
   // With a photo, these are saved in `designs` with it (FR-11).
-  final _brandController = TextEditingController();
+  static const _gelBrands = ['Milan Pink Jelly', 'Vendeemi Cat Eye', 'Sephora'];
+  String? _brand;
+  var _brandOpen = false;
   final _colourController = TextEditingController();
   final _addOnController = TextEditingController();
   Sale? _recordedSale;
@@ -52,7 +54,6 @@ class _AppointmentDetailScreenState
   @override
   void dispose() {
     _amountController?.dispose();
-    _brandController.dispose();
     _colourController.dispose();
     _addOnController.dispose();
     super.dispose();
@@ -65,6 +66,82 @@ class _AppointmentDetailScreenState
     PaymentMethod.touchNGo => 'Touch ’n Go eWallet',
     PaymentMethod.cash => 'Cash',
   };
+
+  /// Tap-to-open list in the form's style (Figma: brand, payment method).
+  Widget _dropdown<T>({
+    Key? key,
+    required String label,
+    required String placeholder,
+    required List<T> options,
+    required String Function(T) display,
+    required T? value,
+    required bool open,
+    required bool enabled,
+    required bool hasError,
+    required VoidCallback onToggle,
+    required ValueChanged<T> onPick,
+  }) {
+    final c = ManisColors.of(context);
+    final text = Theme.of(context).textTheme;
+    Widget row(String s, double minHeight, [Widget? trailing]) =>
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Expanded(child: Text(s, style: text.labelLarge)),
+                ?trailing,
+              ],
+            ),
+          ),
+        );
+    return Container(
+      key: key,
+      decoration: BoxDecoration(
+        color: c.surfaceRaised,
+        borderRadius: BorderRadius.circular(ManisRadius.sm),
+        border: Border.all(color: hasError ? c.danger : c.lineStrong),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            label: label,
+            child: InkWell(
+              onTap: enabled ? onToggle : null,
+              child: row(
+                value == null ? placeholder : display(value),
+                49,
+                Icon(
+                  open
+                      ? CupertinoIcons.chevron_up
+                      : CupertinoIcons.chevron_down,
+                  size: 16,
+                  color: c.action,
+                ),
+              ),
+            ),
+          ),
+          if (open)
+            for (final o in options) ...[
+              const Divider(height: 1),
+              Semantics(
+                button: true,
+                selected: o == value,
+                label: display(o),
+                child: InkWell(
+                  onTap: () => onPick(o),
+                  child: row(display(o), 48),
+                ),
+              ),
+            ],
+        ],
+      ),
+    );
+  }
 
   Future<void> _pickProofPhoto() async {
     final messenger = ScaffoldMessenger.of(context);
@@ -108,7 +185,7 @@ class _AppointmentDetailScreenState
     return NailPhoto(
       bytes: await ref.read(readPhotoBytesProvider)(path),
       fileName: '${b.appointment.appointmentId}.$ext',
-      gelPolishUsed: _brandController.text.trim(),
+      gelPolishUsed: _brand!,
       colourCode: _colourController.text.trim(),
       addOn: present(_addOnController.text),
     );
@@ -158,8 +235,7 @@ class _AppointmentDetailScreenState
     // `designs` needs both for a photo.
     final missingProducts =
         _proofPhotoPath != null &&
-        (_brandController.text.trim().isEmpty ||
-            _colourController.text.trim().isEmpty);
+        (_brand == null || _colourController.text.trim().isEmpty);
     setState(() {
       _amountError = null;
       _paymentError = null;
@@ -225,7 +301,7 @@ class _AppointmentDetailScreenState
         sale: _recordedSale!,
         booking: _recordedBooking!,
         localPhotoPath: _proofPhotoPath,
-        gelBrand: present(_brandController.text),
+        gelBrand: _brand,
         colourCode: present(_colourController.text),
         addOns: present(_addOnController.text),
         displayPaymentLabel: _displayPaymentLabel,
@@ -440,19 +516,30 @@ class _AppointmentDetailScreenState
                             ),
                           ),
                           fieldLabel('Gel polish used (brand)'),
-                          TextFormField(
+                          _dropdown<String>(
                             key: const ValueKey('pos_gel_brand_field'),
-                            controller: _brandController,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: InputDecoration(
-                              hintText: 'e.g. Sephora',
-                              errorText:
-                                  _productError != null &&
-                                      _brandController.text.trim().isEmpty
-                                  ? _productError
-                                  : null,
-                            ),
+                            label: 'Gel polish used (brand)',
+                            placeholder: 'Select Brand',
+                            options: _gelBrands,
+                            display: (s) => s,
+                            value: _brand,
+                            open: _brandOpen,
+                            enabled: enabled,
+                            hasError: _productError != null && _brand == null,
+                            onToggle: () =>
+                                setState(() => _brandOpen = !_brandOpen),
+                            onPick: (s) => setState(() {
+                              _brand = s;
+                              _brandOpen = false;
+                            }),
                           ),
+                          if (_productError != null && _brand == null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _productError!,
+                              style: text.bodySmall?.copyWith(color: c.danger),
+                            ),
+                          ],
                           fieldLabel('Colour code'),
                           TextFormField(
                             key: const ValueKey('pos_colour_code_field'),
@@ -475,99 +562,22 @@ class _AppointmentDetailScreenState
                             ),
                           ),
                           fieldLabel('Payment method'),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: c.surfaceRaised,
-                              borderRadius: BorderRadius.circular(
-                                ManisRadius.sm,
-                              ),
-                              border: Border.all(
-                                color: _paymentError != null
-                                    ? c.danger
-                                    : c.lineStrong,
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Semantics(
-                                  button: true,
-                                  label: 'Payment method',
-                                  child: InkWell(
-                                    onTap: enabled
-                                        ? () => setState(
-                                            () => _paymentOpen = !_paymentOpen,
-                                          )
-                                        : null,
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        minHeight: 49,
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                _selectedMethod == null
-                                                    ? 'Select Payment'
-                                                    : _displayPaymentLabel(
-                                                        _selectedMethod!,
-                                                      ),
-                                                style: text.labelLarge,
-                                              ),
-                                            ),
-                                            Icon(
-                                              _paymentOpen
-                                                  ? CupertinoIcons.chevron_up
-                                                  : CupertinoIcons.chevron_down,
-                                              size: 16,
-                                              color: c.action,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                if (_paymentOpen)
-                                  for (final m in PaymentMethod.values) ...[
-                                    const Divider(height: 1),
-                                    Semantics(
-                                      button: true,
-                                      selected: _selectedMethod == m,
-                                      label: _displayPaymentLabel(m),
-                                      child: InkWell(
-                                        onTap: () => setState(() {
-                                          _selectedMethod = m;
-                                          _paymentOpen = false;
-                                          _paymentError = null;
-                                        }),
-                                        child: ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            minHeight: 48,
-                                          ),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                            ),
-                                            child: Align(
-                                              alignment: Alignment.centerLeft,
-                                              child: Text(
-                                                _displayPaymentLabel(m),
-                                                style: text.labelLarge,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                              ],
-                            ),
+                          _dropdown<PaymentMethod>(
+                            label: 'Payment method',
+                            placeholder: 'Select Payment',
+                            options: PaymentMethod.values,
+                            display: _displayPaymentLabel,
+                            value: _selectedMethod,
+                            open: _paymentOpen,
+                            enabled: enabled,
+                            hasError: _paymentError != null,
+                            onToggle: () =>
+                                setState(() => _paymentOpen = !_paymentOpen),
+                            onPick: (m) => setState(() {
+                              _selectedMethod = m;
+                              _paymentOpen = false;
+                              _paymentError = null;
+                            }),
                           ),
                           if (_paymentError != null) ...[
                             const SizedBox(height: 6),

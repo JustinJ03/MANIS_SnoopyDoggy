@@ -147,10 +147,7 @@ void main() {
       );
       await openDetail(tester, 'Aina Sofea');
 
-      await tester.enterText(
-        find.byKey(const ValueKey('pos_gel_brand_field')),
-        'Sephora',
-      );
+      await pickGelBrand(tester, 'Sephora');
       await tester.enterText(
         find.byKey(const ValueKey('pos_colour_code_field')),
         '#FFFFFF',
