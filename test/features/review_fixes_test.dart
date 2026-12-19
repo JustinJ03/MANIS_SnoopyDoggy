@@ -218,7 +218,7 @@ void main() {
       // A photo is saved with the gel polish and colour used.
       final brand = find.byKey(const ValueKey('pos_gel_brand_field'));
       await tester.scrollUntilVisible(brand, -250, scrollable: detailScroll);
-      await tester.enterText(brand, 'Sephora');
+      await pickGelBrand(tester, 'Sephora');
       await tester.enterText(
         find.byKey(const ValueKey('pos_colour_code_field')),
         '#FFFFFF',

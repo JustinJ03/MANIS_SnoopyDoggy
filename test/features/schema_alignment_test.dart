@@ -86,10 +86,7 @@ Future<void> _openAina(WidgetTester tester) async {
 }
 
 Future<void> _fillProducts(WidgetTester tester) async {
-  await tester.enterText(
-    find.byKey(const ValueKey('pos_gel_brand_field')),
-    'Sephora',
-  );
+  await pickGelBrand(tester, 'Sephora');
   await tester.enterText(
     find.byKey(const ValueKey('pos_colour_code_field')),
     '#FFFFFF',

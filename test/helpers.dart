@@ -147,3 +147,14 @@ class FakeBotAdmin implements BotAdminRepository {
     _faqs.removeWhere((f) => f.id == id);
   }
 }
+
+/// Opens the gel polish brand dropdown on the detail screen and picks [brand].
+Future<void> pickGelBrand(WidgetTester tester, String brand) async {
+  final scroll = find.byType(Scrollable).first;
+  for (final target in [find.text('Select Brand'), find.text(brand)]) {
+    await tester.scrollUntilVisible(target, 200, scrollable: scroll);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+}
